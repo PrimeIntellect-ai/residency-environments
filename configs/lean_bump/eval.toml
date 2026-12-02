@@ -1,0 +1,56 @@
+# Settings behind the results in the README. Change the model as needed.
+model = "deepseek/deepseek-v4.1-flash-1017"
+num_rollouts = 8
+push = false
+output_dir = "outputs/lean-bump"
+
+[env.taskset]
+id = "lean-bump"
+image_template = "prime/aryans-15/{image}"
+
+[env.timeout]
+episode = 9000.0
+finalize = 1800.0
+
+[env.agent]
+max_input_tokens = 2000000
+max_output_tokens = 150000
+
+[env.agent.harness]
+id = "bash"
+tool_timeout = 1800.0
+
+[env.agent.timeout]
+setup = 900.0
+rollout = 5400.0
+scoring = 2400.0
+
+[env.interception]
+type = "elastic"
+multiplex = 1
+
+[env.agent.retries]
+max_retries = 0
+
+[[env.agent.retries.rules]]
+type = "ProviderError"
+status_code = [429, "5xx"]
+max_retries = 2
+
+[[env.agent.retries.rules]]
+type = "SandboxError"
+max_retries = 2
+
+[[env.agent.retries.rules]]
+type = "InterceptionError"
+max_retries = 2
+
+[[env.agent.retries.rules]]
+type = "HarnessError"
+max_retries = 2
+
+[env.agent.runtime]
+type = "prime"
+cpu = 4.0
+memory = 16.0
+disk = 40.0
