@@ -1,0 +1,22 @@
+[project]
+name = "lean-bump"
+version = "0.0.4"
+description = "Port a Lean project to a newer Mathlib commit without changing any theorem statement."
+readme = "README.md"
+tags = ["lean", "mathlib", "code-repair", "long-horizon", "eval", "verifiers"]
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "verifiers>=0.4.1,<0.5",
+    "datasets>=3.3,<6",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["lean_bump"]
+
+[tool.verifiers.eval]
+num_examples = 10
+rollouts_per_example = 1
