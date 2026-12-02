@@ -134,6 +134,7 @@ def kept_declaration_violations(ref_doc: dict, sub_doc: dict) -> list:
             try:
                 same = type_key(ref_doc, c["type"], ref_memo) == type_key(sub_doc, s["type"], sub_memo)
             except RecursionError:
+                out.append(f"type of {label} is too deep to compare")
                 continue
             if not same:
                 out.append(f"type of {label} changed")

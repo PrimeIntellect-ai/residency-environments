@@ -1,6 +1,6 @@
 # Task image for lean-bump, filled in and built by build.py.
 # The build tree is deleted at the end, so the agent sees only /workspace, the Mathlib packages and the grader.
-FROM ubuntu:24.04
+FROM ubuntu:24.04@sha256:261d8cb462e9e7dba34577fd5e443220b1d9cc650157958bbab4523a5c5124e2
 ARG PROJECT
 ARG REPO
 ARG COMMIT

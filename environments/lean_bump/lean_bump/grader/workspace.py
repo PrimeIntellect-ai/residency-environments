@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .sandbox import MAX_LISTED, clip
 
-MAX_FILE = 1 << 20
+MAX_FILE = 8 << 20
 MAX_FILES = 20000
 MAX_TOTAL = 256 << 20
 MAX_VISITED = 1_000_000

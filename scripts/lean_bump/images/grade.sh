@@ -9,5 +9,5 @@ TC="$(cat "$B/toolchain")"
 PATH="$TC:$PATH" python3 "$B/grade_project.py" grade \
   --ref "$B/ref" --checker "$B/checker" --toolchain "$TC" \
   --start "$B/start" --workspace "$WS" --targets "$B/targets.json" \
-  --tmpdir "$TMP" --sandbox --lake-flags="$(cat "$B/flags")" --nanoda "$B/nanoda" > "$OUT"
+  --time-limit 1600 --grade-limit 600 --tmpdir "$TMP" --sandbox --lake-flags="$(cat "$B/flags")" --nanoda "$B/nanoda" > "$OUT"
 rm -rf "$TMP"
