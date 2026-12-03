@@ -21,7 +21,7 @@ The agent's `*.lean` files are graded in a fresh sandbox. Reward is 1 only if:
 4. target proofs use only the three standard axioms and pass Lean's kernel and [nanoda](https://github.com/ammkrn/nanoda_lib);
 5. no trusted file changed.
 
-No language model takes part in grading. The grader has had no independent human review.
+No language model takes part in grading.
 
 ## Run
 
