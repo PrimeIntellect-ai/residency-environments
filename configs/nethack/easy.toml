@@ -1,0 +1,34 @@
+# An easy game on a cheap model: no fog of war, monsters deal 30% damage, and
+# experience comes five times as fast. For looking at play and at the pipeline,
+# not for comparing against published NetHack numbers.
+#
+#   scripts/nethack/run_easy.sh            # or: uv run vf-run @ configs/nethack/easy.toml
+
+model = "alibaba/qwen3.5-flash"
+num_rollouts = 1
+max_concurrent = 10
+
+[env.taskset]
+id = "nethack"
+num_seeds = 10
+max_calls = 150
+agent_timeout = 1800.0
+
+[env.taskset.tune]
+reveal_map = 1.0
+dmg_to_player_scale = 0.3
+xp_gain_scale = 5.0
+
+[env.agent]
+# The agent sees the task prompt and nothing else (verifiers would otherwise add
+# a system message saying the box has no network).
+network_notice = false
+
+[env.agent.harness]
+id = "nethack"
+
+[env.agent.runtime]
+type = "prime"
+
+[select]
+limit = 10
