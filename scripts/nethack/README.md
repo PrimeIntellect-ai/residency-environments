@@ -14,6 +14,23 @@ The environment's tool server, which runs outside this image, starts `python -m 
 
 Both upstream pins are fetchable commits and the tag names both plus a revision, so a tag identifies exactly one build. The Dockerfile ends in smoke checks that boot the engine, play one skill call through `nethack_toolset.game` with each skill library (the CodeHack game must publish its 80 skills, none of which may speak of limits or of a way down), and that fail if verifiers or datasets is installed, so a bad pin fails the build rather than every rollout. `check_editable.py` then checks the sealed layout, runs the integrity probes from inside a skill as the worker user, and plays one seeded skill through `nethack_toolset.skillhost`. A build step has no CAP_SYS_ADMIN, so there the check confirms that `skillhost` refuses to start without the namespaces, then runs the rest with only that seal left out; every game start checks the full seal again before it plays. Before building, `push.sh` runs `scan_model_text.py`, which fails if anything the model can receive with editable skills (the prompt, the `run` tool, results and refusals, the worker runtime, the seed files) speaks of limits on play; given a dump of the skills a game publishes (its start reply), it also scans them as the tool server lists them, for limit words and for a way down. `check_editable.py` scans the built seed tree and live results the same way.
 
+## Licenses
+
+The image is built from these sources. Each repository's license covers every revision, including the pinned ones.
+
+| Part of the image                                                                                                                                                 | License                        | Where the terms are                                                                      |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------- |
+| `libnethack.so` and the game data, built from the [NetHack fork](https://github.com/liujonathan24/NetHack) (a modified NLE 0.9.0 / NetHack 3.6.6)                 | NetHack General Public License | `LICENSE` in the fork; in the image under `/opt/nethack-engine/third_party/NetHack/src/` |
+| `nethack_core`, `nethack_interface` from [NetHack-engine](https://github.com/liujonathan24/NetHack-engine)                                                        | Apache 2.0                     | `LICENSE` and `NOTICE` in NetHack-engine                                                 |
+| `nethack_harness`, `nethack.py` from [NetHack-hub](https://github.com/liujonathan24/NetHack-hub)                                                                  | Apache 2.0                     | `LICENSE`, `NOTICE` and `THIRD_PARTY_NOTICES.md` in NetHack-hub                          |
+| `vendor/netplay`, the [NetPlay](https://github.com/CommanderCero/NetPlay) skills NetCore is built from                                                            | MIT                            | `vendor/netplay/LICENSE`, also in the image                                              |
+| `vendor/nle` and `vendor/nle_shim_data`, an NLE file and tables generated from NetHack                                                                            | NetHack General Public License | `THIRD_PARTY_NOTICES.md` in NetHack-hub                                                  |
+| `wiki/snapshot.json`, extracts from 105 [NetHackWiki](https://nethackwiki.com) pages                                                                              | CC BY-SA 3.0                   | `THIRD_PARTY_NOTICES.md` in NetHack-hub                                                  |
+| `codehack`, from [liujonathan24/codehack](https://github.com/liujonathan24/codehack), a fork of [BartekCupial/codehack](https://github.com/BartekCupial/codehack) | MIT                            | `LICENSE` in that repository                                                             |
+| `nethack_toolset`, from this repository                                                                                                                           | Apache 2.0                     | `LICENSE` at the root of this repository                                                 |
+
+`environments/nethack/nethack/balrog_achievements.json`, which the grader uses, is the progression table of [BALROG](https://github.com/balrog-ai/BALROG) (MIT).
+
 ## Build and push
 
 ```bash
