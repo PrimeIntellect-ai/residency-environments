@@ -1,0 +1,54 @@
+# The full evaluation on Prime sandboxes, run with prime-rl's eval. Supply the reviewer model with -m. Start with
+# -n 1 -r 2 before a full run.
+#
+#   uv run eval @ configs/figuresleuth/eval.toml -m <model>
+
+group_size = 3
+
+[[source]]
+env.taskset.id = "figuresleuth"
+
+# A harness can end its turn normally when a model call fails. The environment fails that episode, so run it again.
+[[source.env.retries.rules]]
+type = "EnvError"
+max_retries = 2
+
+# The reviewer: the model given with -m.
+[source.env.solver]
+# The prompt already says not to access external sources.
+network_notice = false
+
+[[source.env.solver.retries.rules]]
+type = "ProviderError"
+max_retries = 2
+
+# Pi, an open coding harness that runs any model and can open images: the reviewer crops and compares figure
+# regions with Python and looks at the results.
+[source.env.solver.harness]
+id = "pi"
+
+[source.env.solver.runtime]
+type = "prime"
+
+# The grader: a second agent, in a sandbox of its own, never trained on.
+[source.env.judge]
+model = "google/gemini-4-argon"
+network_notice = false
+
+[source.env.judge.sampling]
+reasoning_effort = "high"
+
+# A grader run that ends on a provider error, or whose grades fail the checks, is run again.
+[[source.env.judge.retries.rules]]
+type = "ProviderError"
+max_retries = 4
+
+[[source.env.judge.retries.rules]]
+type = "TaskError"
+max_retries = 2
+
+[source.env.judge.harness]
+id = "pi"
+
+[source.env.judge.runtime]
+type = "prime"
