@@ -1,0 +1,39 @@
+# One short game on local Docker: the agent's box and the game's box both, the
+# game from a locally built image; the tool server runs on the host. For checking
+# the environment before spending Prime sandboxes on it.
+#
+#   SKIP_PUSH=1 scripts/nethack/push.sh     # builds nethack-play:<tag> locally
+#   uv run vf-run @ configs/nethack/local.toml
+#
+# Editable skills need the image built above (SKIP_PUSH=1 scripts/nethack/push.sh) and a
+# game box with CAP_SYS_ADMIN, which verifiers' Docker runtime does not add (see the README):
+#   ... --env.taskset.editable-skills true \
+#       --env.taskset.task.game.box.image nethack-play:engine-76d0b89-hub-4e103b0-r15
+
+model = "deepseek/deepseek-v4-flash"
+num_rollouts = 1
+
+[env.taskset]
+id = "nethack"
+num_seeds = 1
+max_calls = 30
+agent_timeout = 900.0
+
+[env.taskset.task.game.box]
+type = "docker"
+image = "nethack-play:engine-76d0b89-hub-4e103b0-r15"
+workdir = "/workspace"
+
+[env.agent]
+# The agent sees the task prompt and nothing else (verifiers would otherwise add
+# a system message saying the box has no network).
+network_notice = false
+
+[env.agent.harness]
+id = "nethack"
+
+[env.agent.runtime]
+type = "docker"
+
+[select]
+limit = 1

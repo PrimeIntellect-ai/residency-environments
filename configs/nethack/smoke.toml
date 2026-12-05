@@ -1,0 +1,30 @@
+# Smallest useful check that the environment works end to end: one seed, two
+# rollouts, a short budget. Two rollouts so a group-comparing run has something
+# to compare.
+#
+#   uv run vf-run @ configs/nethack/smoke.toml
+#
+# See eval.toml for the harnesses this environment can run under.
+
+model = "deepseek/deepseek-v4-flash"
+num_rollouts = 2
+
+[env.taskset]
+id = "nethack"
+num_seeds = 1
+max_calls = 20
+agent_timeout = 900.0
+
+[env.agent]
+# The agent sees the task prompt and nothing else (verifiers would otherwise add
+# a system message saying the box has no network).
+network_notice = false
+
+[env.agent.harness]
+id = "nethack"
+
+[env.agent.runtime]
+type = "prime"
+
+[select]
+limit = 1

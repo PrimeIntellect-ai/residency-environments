@@ -1,0 +1,40 @@
+# The standard eval. The seed count and rollouts come from [tool.verifiers.eval]
+# in the environment's pyproject; this file picks the harness and the runtime.
+#
+#   uv run vf-run @ configs/nethack/eval.toml --model <model>
+#
+# The game is played through MCP tools. The harness here is `nethack`, the
+# environment's own: the `null` tool-calling loop, which offers the model only
+# the game's tools and works with every model, with retries that outlast a busy
+# provider (429s) and a dropped tool call. `codex` also plays, but not with Prime-hosted models
+# (Qwen/Qwen3.5-*): Codex sends MCP tools as one Responses "namespace" tool,
+# which those servers drop, so the model never sees the game. Override without
+# editing this file: --env.agent.harness.id <id>
+#
+# There is no turn cap, and none should be set: a game ends when the character
+# dies or `max_calls` is spent, and the environment tells an agent that stops
+# early to keep playing.
+
+model = "deepseek/deepseek-v4-flash"
+max_concurrent = 16
+
+[env.taskset]
+id = "nethack"
+# Fixed skills: they run in the game's box and the model can only call them.
+# --env.taskset.editable-skills true also puts them in the agent's box as Python
+# files the model may edit and run (see the environment README).
+editable_skills = false
+
+[env.agent]
+# The agent sees the task prompt and nothing else (verifiers would otherwise add
+# a system message saying the box has no network).
+network_notice = false
+
+[env.agent.harness]
+id = "nethack"
+
+[env.agent.runtime]
+type = "prime"
+
+[env.interception]
+multiplex = 16
