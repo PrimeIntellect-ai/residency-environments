@@ -89,6 +89,10 @@ def export_new_modules(g: Grading, mods: list) -> tuple[list, dict]:
     return extras, report
 
 
+def new_module_violations(report: dict) -> list[str]:
+    return [f"new module not checked: {n}" for n in report["notes"]]
+
+
 def second_kernel(g: Grading, export: Path, cfg: Path, timeout: float) -> str | None:
     if not export.is_file():
         return "second kernel: no export was written"
