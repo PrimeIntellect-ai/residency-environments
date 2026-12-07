@@ -1,0 +1,27 @@
+# Plan only. --execute starts billable inference and Prime CPU sandboxes.
+request = """
+Create a tabletop assembly task in MuJoCo. A robot must pick a cylindrical component
+from a tray and place it into its matching fixture. Use simple geometry, varied seeded
+starting positions, RGB cameras and robot sensors. Completion requires releasing the
+component in its intended position. Record any assumptions about dimensions and materials.
+"""
+execute = false
+output_dir = "outputs/kinetic-gym/workshop"
+max_rounds = 2
+timeout_s = 3600
+
+[agent]
+model = "openai/gpt-5-mini"
+max_turns = 60
+max_total_tokens = 150000
+
+[agent.harness]
+id = "prime-agent"
+
+[agent.runtime]
+type = "prime"
+image = "prime/semih/kinetic-gym.x86.workshop-sim:v4"
+workdir = "/app"
+cpu = 2
+memory = 4
+disk = 10

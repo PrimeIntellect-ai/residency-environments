@@ -1,0 +1,76 @@
+# Robot capture of a swinging crane hook: Sonnet Architect, Opus Inspector, DeepSeek Adversary.
+# Request: semioz/kinetic-gym-tasks @ 2e2a5c8 (swinging-crane-hook).
+# --execute starts billable inference, Prime CPU sandboxes and the owner gate.
+foundation = "mujoco"
+robots = ["franka_emika_panda"]
+gate_workers = 8
+execute = false
+output_dir = "outputs/kinetic-gym/workshop-swinging-crane-hook"
+budget_usd = 25.0
+timeout_s = 14400
+request = """
+Design a fictional MuJoCo task in which a suspended crane hook continues swinging while a robot captures it, guides it through a stationary load eye, and establishes a stable physical connection. The solver controls only the robot arm and gripper, not the crane drive, hook motion, or external disturbances. Suspension, damping, grasping, hook engagement and support must follow real dynamics and contacts; do not use proximity-triggered welds, teleports or hidden attachments. Define trusted scoring for engagement, sustained support, collisions, dropped loads and excessive forces. Physics must continue while the solver reasons or executes control code. Expose RGB cameras, robot proprioception/force sensors and documented calibration, not privileged object state or a reference policy. Choose and justify geometry and parameters through physical probes. Use MuJoCo 4/Filament.
+
+Implement these levels as parameter ranges over one mechanism. Every level keeps level 1's variation; level 8 combines all validated variations:
+1. Swinging crane hook capture: Capture an independently swinging crane hook with a robot gripper, guide it through a load eye, and establish stable support without excessive impacts. Vary timing or placement enough that a fixed open-loop schedule fails.
+2. Larger hook swing: Increase the hook's initial swing amplitude within a validated release range while keeping the suspension, robot and load eye unchanged.
+3. Different swing phase: Start the same-amplitude hook swing at different physically consistent combinations of angle and angular velocity, so the robot must observe its approach rather than reuse one capture time.
+4. Out-of-plane hook swing: Introduce an initial swing with motion in more than one spatial plane, requiring the gripper to intercept a three-dimensional approach.
+5. Offset or rotated load eye: Place the load eye at different reachable positions and orientations, so a captured hook must be guided into a changed engagement pose.
+6. Hook orientation and twist: Vary the initial orientation or torsional state of an asymmetric hook so engagement requires aligning the hook with the load eye.
+7. Bounded disturbance during capture: Apply a bounded owner-side disturbance through an explicitly modeled physical force while the hook swings, without giving the solver control of that disturbance.
+8. Combined swing and engagement variation: Combine individually validated swing amplitude, phase, hook orientation and load-eye placement variations in one capture-and-engagement episode.
+
+Declare a level only after your own stepped checks show that the reference succeeds and camera-free policies fail; leave the others proposed in research.
+
+Do not launch model evaluations, pass@k, training, cloud VMs, GPU jobs or image builds.
+"""
+
+[agent]
+model = "anthropic/claude-sonnet-5.5"
+
+[agent.sampling]
+reasoning_effort = "high"
+max_tokens = 32768
+
+# Claude roles use the Anthropic messages dialect: through Workshop's proxy only it sends prompt-cache markers.
+[agent.harness]
+id = "prime-agent"
+autonomous = false
+dialect = "anthropic_messages"
+
+[agent.timeout]
+setup = 900
+rollout = 14400
+finalize = 120
+scoring = 30
+
+[agent.runtime]
+type = "prime"
+image = "prime/semih/kinetic-gym.x86.workshop-sim:v4"
+workdir = "/app"
+cpu = 2
+memory = 4
+disk = 10
+
+[roles.adversary]
+model = "deepseek/deepseek-v4.1-flash-1017"
+
+[roles.adversary.sampling]
+reasoning_effort = "high"
+max_tokens = 65536
+
+[roles.adversary.harness]
+id = "prime-agent"
+autonomous = false
+
+# Leaves the gate and Inspector time within timeout_s; the prompt states this budget.
+[roles.adversary.timeout]
+rollout = 5400
+
+[roles.inspector]
+model = "anthropic/claude-opus-5.5"
+
+[roles.inspector.sampling]
+reasoning_effort = "high"
+max_tokens = 32768

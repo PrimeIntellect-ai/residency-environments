@@ -1,0 +1,30 @@
+[project]
+name = "kinetic-gym"
+version = "0.1.0"
+description = "Programmable robotics environments for coding agents under inference latency."
+readme = "README.md"
+tags = ["robotics", "embodied", "coding", "mujoco", "sandbox", "eval", "train"]
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "verifiers>=0.4.1,<0.5",
+    "prime-sandboxes>=0.5.0,<0.6",
+    "pillow>=12.2.0",
+    "pyyaml>=6.0",
+    "huggingface-hub>=1.0",
+]
+
+[project.scripts]
+kinetic-eval-report = "kinetic_gym.evaluation:main"
+kinetic-qualify = "kinetic_gym.qualify:main"
+kinetic-remote = "kinetic_gym.remote:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["kinetic_gym"]
+
+[tool.verifiers.eval]
+num_examples = 30
+rollouts_per_example = 1

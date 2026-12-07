@@ -1,0 +1,88 @@
+# Conveyor selective picking with the prepared Panda: Sonnet Architect, Opus Inspector, DeepSeek Adversary.
+# --execute starts billable inference, Prime CPU sandboxes and the owner gate.
+foundation = "mujoco"
+robots = ["franka_emika_panda"]
+gate_workers = 8
+execute = false
+output_dir = "outputs/kinetic-gym/workshop-conveyor"
+budget_usd = 25.0
+timeout_s = 14400
+request = """
+Design a fictional MuJoCo task family in which a continuously moving conveyor carries rigid objects and the prepared
+Franka Panda picks only objects matching the requested visible properties, depositing them in the specified bin.
+The robot controls its arm and gripper, not the conveyor. Use genuine contact dynamics for grasping and transport,
+not scripted object-position updates, attachment or synthetic images. Physics and the conveyor continue while the
+solver reasons or executes code. Expose cameras, robot sensors and documented calibration only; never expose object
+coordinates, hidden labels, future arrivals or reference solutions. Score correct deposits, missed targets and
+incorrect picks from trusted simulator state, and prevent stopping or jamming the belt from bypassing the task.
+Choose geometry, speeds, friction and sensing rates through physical probes; report assumptions and blocked checks.
+
+Implement these levels as parameter ranges over one mechanism and the same robot interface. State each episode's
+selection rule (colours, shapes, sizes, bins) through instruction(params). Every level keeps level 1's variation;
+level 8 combines all validated variations:
+1. Colour-only picking: well-separated cubes on a slowly moving belt; the target colour, colour order and arrival
+   times vary by seed so that no fixed schedule or camera-free policy can pick the right cubes.
+2. Faster conveyor: a shorter reachable picking window.
+3. Denser object stream: targets and distractors arrive closer together.
+4. Colour and shape selection, such as red cubes but not red cylinders or blue cubes.
+5. Size-based selection among similar-looking distractors.
+6. Instruction-conditioned selection: an explicit combination of visible properties that changes between episodes.
+7. Multiple destination bins: sort selected categories into their specified bins and ignore other objects.
+8. Combined faster motion, denser arrivals and genuine occlusion with an explicit visual selection rule.
+Before declaring any level, run your own qualification exactly like the owner gate: 20 seeds from 9000000, the camera-based reference must succeed in at least 18, and every camera-free policy at most 1. Write camera-free policies that try to win without seeing (a fixed pick schedule, sweeping the gripper across the belt at a fixed height, always choosing the most common bin) and make sure the level defeats them. Build and harden level 1 first, then level 2, then the rest in order. Declare only levels that pass; leave the others proposed in research with what blocked them.
+
+Use the prepared Panda unchanged (collision geometry, inertias, actuator limits). Measure that a control tick keeps
+realtime on 2 software-rendering CPUs; if the validated 0.125 ms timestep is too slow, justify a coarser one with
+contact-stability evidence rather than changing the robot. Report blocked checks rather than weakening physics or
+manufacturing success. Do not launch model evaluations, pass@k, training, cloud VMs, GPU jobs or image builds.
+"""
+
+[agent]
+model = "anthropic/claude-sonnet-5.5"
+
+[agent.sampling]
+reasoning_effort = "high"
+max_tokens = 32768
+
+# Claude roles use the Anthropic messages dialect: through Workshop's proxy only it sends prompt-cache markers.
+# Not autonomous: without a gate command, Prime Agent's autonomous loop never ends a phase on its own.
+[agent.harness]
+id = "prime-agent"
+autonomous = false
+dialect = "anthropic_messages"
+
+[agent.timeout]
+setup = 900
+rollout = 14400
+finalize = 120
+scoring = 30
+
+[agent.runtime]
+type = "prime"
+image = "prime/semih/kinetic-gym.x86.workshop-sim:v4"
+workdir = "/app"
+cpu = 2
+memory = 4
+disk = 10
+
+[roles.adversary]
+model = "deepseek/deepseek-v4.1-flash-1017"
+
+[roles.adversary.sampling]
+reasoning_effort = "high"
+max_tokens = 65536
+
+[roles.adversary.harness]
+id = "prime-agent"
+autonomous = false
+
+# Leaves the gate and Inspector time within timeout_s; the prompt states this budget.
+[roles.adversary.timeout]
+rollout = 5400
+
+[roles.inspector]
+model = "anthropic/claude-opus-5.5"
+
+[roles.inspector.sampling]
+reasoning_effort = "high"
+max_tokens = 32768

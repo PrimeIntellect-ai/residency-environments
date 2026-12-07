@@ -1,0 +1,3 @@
+{"engine": "mujoco", "foundation": "mujoco", "module": "paddle_catch", "reference_policy": "reference.py",
+ "action_interface": "raw_actuators", "action_interface_notes": "One position actuator sets the tray x target.",
+ "sources": [], "limitations": ["Gate test fixture, not a research task"]}

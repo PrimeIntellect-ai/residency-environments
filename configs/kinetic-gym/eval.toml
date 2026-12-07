@@ -1,0 +1,54 @@
+# Held-out pass@5 over the published Kinetic Gym release with prime-rl's eval (a CPU-only prime-rl install is enough):
+#   uv run --no-sync --project <prime-rl> eval @ configs/kinetic-gym/eval.toml -m <model> --run.name <name>
+#   uv run --no-sync --project <prime-rl> kinetic-eval-report outputs/kinetic-gym/eval/<name> --k 1 5
+# The report splits results by family and level. --select.include.ids <task-id> or --select.limit N runs a subset,
+# e.g. for a smoke run. Billable: Prime Inference plus one 4-CPU sandbox per episode; --dry-run resolves the config only.
+#
+# Budget: env.taskset.budget is what the solver sees and what stops it: the prompt states it and every tool result
+# reports what is used. env.agent's max_turns, max_total_tokens and rollout timeout are outer caps at least as large.
+model = "openai/gpt-6.1-sol"
+group_size = 5
+output_dir = "outputs/kinetic-gym/eval"
+
+[client]
+base_url = "https://api.pinference.ai/api/v1"
+api_key_var = "PRIME_API_KEY"
+
+[client.timeout]
+read = 90
+
+# DeepSeek V4.1 Flash and GLM 5.3 Flash reject "medium"; at "high" one turn can exceed 32k output tokens.
+[sampling]
+reasoning_effort = "high"
+max_tokens = 65536
+
+# Pinned: Prime Inference exposes no vLLM /metrics, so prime-rl's adaptive concurrency has no load signal.
+[concurrency]
+min_inflight = 20
+max_inflight = 20
+
+[[source]]
+name = "kinetic-gym"
+
+[source.env.taskset]
+id = "kinetic-gym"
+# The published benchmark: all 40 levels of the five families from this Hugging Face dataset commit.
+release = { revision = "f79b0252b402f9cd737a6ccfd63357b97d7e6a1b" }
+split = "test"
+seeds_per_level = 4
+rehearsals = 3
+budget = { turns = 100, tokens = 600000, minutes = 30 }
+
+[source.env.agent]
+max_turns = 100
+max_total_tokens = 600000
+harness.id = "prime-agent"
+runtime = { type = "prime", cpu = 4, memory = 8, disk = 10, idle_timeout = 600, workdir = "/app" }
+timeout = { setup = 600, rollout = 1800, finalize = 360, scoring = 60 }
+retries.max_retries = 0
+scoring.retries.max_retries = 0
+
+# A provider fault ends an episode before the model can act; rerun the whole episode on a fresh sandbox.
+# Only infrastructure errors match, so scored outcomes are never retried.
+[source.env.retries]
+rules = [{ type = "ProviderError", max_retries = 60 }]
