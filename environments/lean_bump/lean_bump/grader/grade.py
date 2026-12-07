@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .checks import check_declarations, modified_since
 from .declarations import option_report
-from .replay import Grading, export_new_modules, replay_targets
+from .replay import Grading, export_new_modules, new_module_violations, replay_targets
 from .sandbox import MAX_LISTED, check_file_limit, clip, lean_env, reference_secrets, run, sandboxed
 from .verdict import count_diagnostics, count_proved, decide_reward
 from .workspace import (
@@ -91,7 +91,9 @@ def _grade(g: Grading, start: Path, ws: Path, spec: list, a, result: dict) -> No
     extras, steps["new_modules_exported"] = export_new_modules(g, mods)
     verdicts = replay_targets(g, spec, extras, steps["second_kernel"])
     violations, removed, checked = check_declarations(g, mods, extras)
-    violations = [f"option: {o}" for o in option_violations] + violations
+    violations = (
+        [f"option: {o}" for o in option_violations] + new_module_violations(steps["new_modules_exported"]) + violations
+    )
     steps["declarations"] = {
         "modules_checked": checked,
         "violations_total": len(violations),
