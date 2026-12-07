@@ -1,0 +1,57 @@
+# One task on local Docker, with the sandbox image built locally under its Prime name, for checking the environment before spending Prime sandboxes on it.
+#
+#   docker build -t prime/cmx49ij7h0001eiq9qoedag9q/figuresleuth:v1 scripts/figuresleuth
+#   uv run eval @ configs/figuresleuth/local.toml -m <model>
+
+group_size = 1
+
+[select]
+limit = 1
+
+[[source]]
+env.taskset.id = "figuresleuth"
+
+# A harness can end its turn normally when a model call fails. The environment fails that episode, so run it again.
+[[source.env.retries.rules]]
+type = "EnvError"
+max_retries = 2
+
+# The reviewer: the model given with -m.
+[source.env.solver]
+# The prompt already says not to access external sources.
+network_notice = false
+
+[[source.env.solver.retries.rules]]
+type = "ProviderError"
+max_retries = 2
+
+# Pi, an open coding harness that runs any model and can open images: the reviewer crops and compares figure
+# regions with Python and looks at the results.
+[source.env.solver.harness]
+id = "pi"
+
+[source.env.solver.runtime]
+type = "docker"
+
+# The grader: a second agent, in a sandbox of its own, never trained on.
+[source.env.judge]
+model = "google/gemini-4-argon"
+network_notice = false
+
+[source.env.judge.sampling]
+reasoning_effort = "high"
+
+# A grader run that ends on a provider error, or whose grades fail the checks, is run again.
+[[source.env.judge.retries.rules]]
+type = "ProviderError"
+max_retries = 4
+
+[[source.env.judge.retries.rules]]
+type = "TaskError"
+max_retries = 2
+
+[source.env.judge.harness]
+id = "pi"
+
+[source.env.judge.runtime]
+type = "docker"
