@@ -1,0 +1,83 @@
+# Tilting marble maze (no robot): Sonnet Architect, Opus Inspector, DeepSeek Adversary.
+# --execute starts billable inference, Prime CPU sandboxes and the owner gate.
+foundation = "mujoco"
+gate_workers = 8
+execute = false
+output_dir = "outputs/kinetic-gym/workshop-marble-maze"
+budget_usd = 25.0
+timeout_s = 14400
+request = """
+Design a fictional MuJoCo task in which the solver controls bounded tilt actuators on a maze board while a marble rolls under gravity and inertia. At least one gate moves independently and interacts through physical contact. The solver cannot directly move the marble, control the gate or pause the world. The target hole must be a real opening with physical containment below it, not a visual marker that grants success on proximity. Define trusted scoring for delivery into the correct destination, wrong holes, leaving the board and timeouts. Wall and gate contacts may be legitimate parts of navigation. Physics and gates must continue while the solver reasons or executes control code. Expose RGB cameras, tilt-joint sensors and documented calibration; hide marble coordinates/velocity and privileged gate state. Choose and justify geometry and parameters through physical probes. Use MuJoCo 4/Filament.
+
+Implement these levels as parameter ranges over one mechanism. Every level keeps level 1's variation; level 8 combines all validated variations:
+1. Tilting marble maze with moving gates: Tilt a maze board to guide a rolling marble through independently moving gates into its assigned hole, without losing it through other openings. Vary timing or placement enough that a fixed open-loop schedule fails.
+2. Different marble starting areas: Reset the marble in different reachable starting regions of the same maze while retaining the same target hole and gate mechanism.
+3. Different gate phase: Start the independently actuated gate at different physically consistent phases of its existing motion, changing when the marble can pass.
+4. Different gate cycle speeds: Vary the gate's validated actuator drive rate so passage windows change while its geometry, mass and contact settings remain fixed.
+5. Initial rolling momentum: Start the marble with different physically valid rolling states, requiring the controller to brake or redirect existing momentum rather than begin from rest.
+6. Two-marble coordination: Place two identical qualified marbles in the maze and require both to reach permitted destination holes, so one board tilt affects two interacting objects.
+7. Color-conditioned destinations: Route multiple colored marbles to explicitly assigned existing destination holes, with the color-to-hole mapping fixed and visible before the episode starts.
+8. Combined gate and multi-marble variation: Combine validated starting regions, rolling momentum, gate phases/rates and multi-marble destination rules while the same board actuators control all marbles.
+
+How to build (this matters more than the number of levels):
+- Build and harden level 1 first, then level 2, then the rest in order.
+- Size cameras for perception: the marble must stay several pixels wide and be tracked at the camera rate the
+  realtime budget allows on 2 software-rendering CPUs; measure that budget before choosing resolutions.
+- Before declaring any level, run your own qualification exactly like the owner gate: 20 seeds from 9000000, the
+  camera-based reference must succeed in at least 18, and every camera-free policy at most 1. Write camera-free
+  policies that try to win without seeing (a fixed tilt schedule, a sweep pattern, a schedule tuned to the most
+  likely start and gate phase) and make sure the level defeats them.
+- Declare only levels that pass; leave the others proposed in research with what blocked them.
+
+Do not launch model evaluations, pass@k, training, cloud VMs, GPU jobs or image builds.
+"""
+
+[agent]
+model = "anthropic/claude-sonnet-5.5"
+
+[agent.sampling]
+reasoning_effort = "high"
+max_tokens = 32768
+
+# Claude roles use the Anthropic messages dialect: through Workshop's proxy only it sends prompt-cache markers.
+# Not autonomous: without a gate command, Prime Agent's autonomous loop never ends a phase on its own.
+[agent.harness]
+id = "prime-agent"
+autonomous = false
+dialect = "anthropic_messages"
+
+[agent.timeout]
+setup = 900
+rollout = 14400
+finalize = 120
+scoring = 30
+
+[agent.runtime]
+type = "prime"
+image = "prime/semih/kinetic-gym.x86.workshop-sim:v4"
+workdir = "/app"
+cpu = 2
+memory = 4
+disk = 10
+
+[roles.adversary]
+model = "deepseek/deepseek-v4.1-flash-1017"
+
+[roles.adversary.sampling]
+reasoning_effort = "high"
+max_tokens = 65536
+
+[roles.adversary.harness]
+id = "prime-agent"
+autonomous = false
+
+# Leaves the gate and Inspector time within timeout_s; the prompt states this budget.
+[roles.adversary.timeout]
+rollout = 5400
+
+[roles.inspector]
+model = "anthropic/claude-opus-5.5"
+
+[roles.inspector.sampling]
+reasoning_effort = "high"
+max_tokens = 32768

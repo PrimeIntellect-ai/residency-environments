@@ -1,0 +1,103 @@
+# Humanoid step-and-catch with the prepared Unitree G1: Sonnet Architect, Opus Inspector, DeepSeek Adversary.
+# --execute starts billable inference, Prime CPU sandboxes and the owner gate.
+foundation = "mujoco"
+robots = ["unitree_g1"]
+gate_workers = 8
+execute = false
+output_dir = "outputs/kinetic-gym/workshop-humanoid-step-catch"
+budget_usd = 40.0
+timeout_s = 14400
+request = """
+Design a fictional MuJoCo task family in which an independently actuated donor arm physically throws a rigid package
+and the prepared Unitree G1 humanoid catches it and stays balanced while holding it. The solver controls the G1 only,
+never the donor or the package trajectory. The donor must throw through real actuation and contact.
+
+Robot: use the prepared G1 under foundation/robots/unitree_g1 unchanged (29 position servos, torso and pelvis IMUs,
+head camera, stand keyframe). With Menagerie's own contacts it stands still at its stand pose on its servos alone;
+it has no balance controller, and you must not add one, a gait or a walk-to API for the solver. The solver commands
+bounded joint position targets; ordinary documented servos implement them through real dynamics. The G1 has no
+fingers: a catch is the package cradled between the forearms and hands, held by contact, never attached.
+Add foot-contact and wrist-force sensing and RGB cameras (head camera plus fixed scene cameras), with timestamps and
+calibration. Never expose package or donor state, future trajectories, reference policies or scoring internals.
+Do not weld the base, teleport feet, cancel gravity or add hidden support forces. Physics and the donor keep running
+while the solver reasons or executes code. Use MuJoCo 4/Filament.
+
+Success: the package is retained between the arms off the ground for a declared hold interval while the G1 stays
+upright on its feet. Reject falls, misses, ground hits, excessive impacts, any non-foot ground contact and
+attachments. Validate actuator calibration, reachability, support contacts, stable outcomes, distinct physical
+initial states and meaningful negative controls.
+
+Levels are parameter ranges over one mechanism. Every level keeps level 1's variation; level 8 combines all
+validated variations:
+1. Stationary catch: the throw arrives inside the fixed-foot reach envelope; vary throw timing and arrival point
+   enough that a fixed open-loop catch pose fails. No step is needed.
+2. Wider stationary catch: different arrival heights and lateral offsets, still reachable without stepping, so the
+   arms and torso lean must adapt while the feet stay planted.
+3. Single-step catch: the package arrives just outside the fixed-foot envelope, so one genuine change of foot support
+   is required before the catch.
+4. Step direction: arrivals to the left, right or forward require choosing the step direction.
+5. Flight time: different donor actuation gives different flight times and arrival speeds.
+6. Uncertain release: the donor starts its throw at a hidden time within a declared window; visible cues must be used.
+7. Package load: prequalified mass and inertia profiles with the same external geometry.
+8. Combined: all individually validated variations together.
+
+How to build (this matters more than the number of levels):
+- Build and harden level 1 first, then level 2. Attempt stepping levels only once those are solid.
+- Before declaring any level, run your own qualification exactly like the owner gate: 20 seeds from 9000000, the
+  camera-based reference must succeed in at least 18, and every camera-free policy at most 1. Write camera-free
+  policies that try to win without seeing (a fixed catch pose held from the start, a fixed-time arm sweep, a pose
+  tuned to the centre of the arrival distribution) and make sure the level defeats them.
+- Declare only levels that pass; leave the others proposed in research with what blocked them.
+
+Do not launch model evaluations, pass@k, training, cloud VMs, GPU jobs or image builds.
+"""
+
+[agent]
+model = "anthropic/claude-sonnet-5.5"
+
+[agent.sampling]
+reasoning_effort = "high"
+max_tokens = 32768
+
+# Claude roles use the Anthropic messages dialect: through Workshop's proxy only it sends prompt-cache markers.
+# Not autonomous: without a gate command, Prime Agent's autonomous loop never ends a phase on its own.
+[agent.harness]
+id = "prime-agent"
+autonomous = false
+dialect = "anthropic_messages"
+
+[agent.timeout]
+setup = 900
+rollout = 14400
+finalize = 120
+scoring = 30
+
+[agent.runtime]
+type = "prime"
+image = "prime/semih/kinetic-gym.x86.workshop-sim:v4"
+workdir = "/app"
+cpu = 2
+memory = 4
+disk = 10
+
+[roles.adversary]
+model = "deepseek/deepseek-v4.1-flash-1017"
+
+[roles.adversary.sampling]
+reasoning_effort = "high"
+max_tokens = 65536
+
+[roles.adversary.harness]
+id = "prime-agent"
+autonomous = false
+
+# Leaves the gate and Inspector time within timeout_s; the prompt states this budget.
+[roles.adversary.timeout]
+rollout = 5400
+
+[roles.inspector]
+model = "anthropic/claude-opus-5.5"
+
+[roles.inspector.sampling]
+reasoning_effort = "high"
+max_tokens = 32768

@@ -1,0 +1,90 @@
+# Vision-only pinball target sequences: Sonnet Architect, Opus Inspector, DeepSeek Adversary.
+# --execute starts billable inference, Prime CPU sandboxes and the owner gate.
+foundation = "mujoco"
+gate_workers = 8
+execute = false
+output_dir = "outputs/kinetic-gym/workshop-pinball"
+budget_usd = 25.0
+timeout_s = 14400
+request = """
+Design a fictional MuJoCo pinball task family in which an owner-controlled physical launch puts a ball into play and
+the solver controls only two bounded flipper actuators. The ball must enter play through that physical launch
+itself; never rest it on a tee, pin or other holding fixture before or after the serve. Gravity, inertia, flipper strikes, bumpers and rebounds must
+follow real dynamics and contacts. The solver cannot reposition or relaunch the ball, nudge the cabinet or pause the
+world. Targets must register genuine physical hits, not proximity bonuses. Score hitting targets in the requested
+order, wrong-target hits, draining the ball and exceeding the horizon from trusted simulator state. The ball and table
+keep evolving while the solver reasons or executes code. Expose RGB cameras, flipper sensors and documented
+calibration, never ball coordinates, velocities, future bounces or reference policies. Choose and justify geometry
+and parameters through physical probes; do not claim commercial-table calibration.
+
+Implement these levels as parameter ranges over one table and the same two-flipper interface. Each level must test a
+different skill and look clearly different on video. State each episode's target order through instruction(params),
+and light the next requested target while unlit targets stay dark, so progress is visible. Every level keeps level 1's
+variation; level 8 combines all validated variations:
+1. Lit target sequence: hit two targets in a requested order; the serve and the order vary by seed so that no fixed
+   flipper schedule or camera-free policy can complete it.
+2. Variable, high-energy serve: launch angle and energy vary widely, and the flippers start at different legal
+   angles, so the ball arrives along clearly different paths and speeds.
+3. Long sequences: four to five hits, including physically separate revisits of a target.
+4. Timed targets: a target accepts a hit only during a short lit window that opens at a seeded time.
+5. Moving target: one target travels along a rail or rotates, driven by an owner actuator through physical dynamics.
+6. Multiball: the owner launches a second ball during play; both must be kept in play while the sequence is completed.
+7. Controlled finish: after a short sequence, cradle the ball on a declared flipper region for a finite interval.
+8. Combined under limited view: long sequences with moving and timed targets, while a translucent cover partly
+   occludes the upper table.
+Make each level's variation clearly visible in a 1280x720 recording, and give the scene a complete skybox with no
+black background regions. Choose a control period short enough for flipper timing, and measure that it keeps
+realtime on 2 software-rendering CPUs. Before declaring any level, run your own qualification exactly like the owner gate: 20 seeds from 9000000, the camera-based reference must succeed in at least 18, and every camera-free policy at most 1. Write camera-free policies that try to win without seeing (a fixed flipping rhythm, flipping on a timer tuned to the serve, holding a flipper up) and make sure the level defeats them. Build and harden level 1 first, then level 2, then the rest in order. Declare only levels that pass; leave the others proposed in research with what blocked them. Report blocked checks rather than
+weakening physics or manufacturing success. Do not launch model evaluations, pass@k, training, cloud VMs, GPU jobs
+or image builds.
+"""
+
+[agent]
+model = "anthropic/claude-sonnet-5.5"
+
+[agent.sampling]
+reasoning_effort = "high"
+max_tokens = 32768
+
+# Claude roles use the Anthropic messages dialect: through Workshop's proxy only it sends prompt-cache markers.
+# Not autonomous: without a gate command, Prime Agent's autonomous loop never ends a phase on its own.
+[agent.harness]
+id = "prime-agent"
+autonomous = false
+dialect = "anthropic_messages"
+
+[agent.timeout]
+setup = 900
+rollout = 14400
+finalize = 120
+scoring = 30
+
+[agent.runtime]
+type = "prime"
+image = "prime/semih/kinetic-gym.x86.workshop-sim:v4"
+workdir = "/app"
+cpu = 2
+memory = 4
+disk = 10
+
+[roles.adversary]
+model = "deepseek/deepseek-v4.1-flash-1017"
+
+[roles.adversary.sampling]
+reasoning_effort = "high"
+max_tokens = 65536
+
+[roles.adversary.harness]
+id = "prime-agent"
+autonomous = false
+
+# Leaves the gate and Inspector time within timeout_s; the prompt states this budget.
+[roles.adversary.timeout]
+rollout = 5400
+
+[roles.inspector]
+model = "anthropic/claude-opus-5.5"
+
+[roles.inspector.sampling]
+reasoning_effort = "high"
+max_tokens = 32768
