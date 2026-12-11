@@ -1,0 +1,16 @@
+# The full evaluation: every task, four rollouts each. Supply the model with -m; start with -n 1 -r 2.
+#
+#   uv run vf-run @ configs/sqlite-migration-repair/eval.toml -m <model>
+
+num_rollouts = 4
+
+[env.taskset]
+id = "sqlite-migration-repair"
+
+# A single turn with no tools: the reply is the submission, and the SQL runs in the grader, not in a sandbox.
+[env.agent.harness]
+id = "null"
+
+[[env.agent.retries.rules]]
+type = "ProviderError"
+max_retries = 2
