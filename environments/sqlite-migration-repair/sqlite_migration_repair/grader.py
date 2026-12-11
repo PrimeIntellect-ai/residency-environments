@@ -3,8 +3,9 @@
 The SQL runs in-process on the host, so it is confined by SQLite itself: an authorizer allows reads, and inserts,
 updates and deletes on the task's destination table only, so the schema, the source tables, `ATTACH` and
 `load_extension` are all denied. A progress handler stops each run after about 100,000 virtual-machine steps, and
-no value or row may exceed 1,000 bytes. Together they bound a run's memory to a few megabytes; without the size
-limit, one `randomblob()` call per row allocates gigabytes in a handful of steps.
+no value or row may exceed 1,000 bytes. Together they bound what one run can allocate; without the size limit,
+one `randomblob()` call per row allocates gigabytes in a handful of steps. Neither is an operating-system memory
+cap: parsing the script is not counted as steps, and the process itself has no memory limit.
 """
 
 import re
