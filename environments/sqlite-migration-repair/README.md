@@ -43,14 +43,15 @@ The prompt states that the script may run twice, so the reward checks it. In the
 
 ### Isolation
 
-The submission runs in-process on the host, in an in-memory SQLite database, so the task needs no container. A SQLite authorizer allows reads, and inserts, updates and deletes on the destination table only: schema changes, writes to source tables, `ATTACH`, `PRAGMA` and `load_extension` are denied. A progress handler stops a script after about a million virtual-machine steps.
+The submission runs in-process on the host, in an in-memory SQLite database, so the task needs no container. A SQLite authorizer allows reads, and inserts, updates and deletes on the destination table only: schema changes, writes to source tables, `ATTACH`, `PRAGMA` and `load_extension` are denied. A progress handler stops each run after about 100,000 virtual-machine steps (the reference scripts need under 400 for both runs), and no string, blob or row may exceed 1,000 bytes. Together they keep a run to a few megabytes and well under a second: a script that tries to allocate huge values, insert rows without end, or loop forever stops with an error and scores 0. Without the size limit, one `randomblob()` per row allocates gigabytes in a handful of steps.
 
 ## Run
 
 ```bash
 uv pip install -e environments/sqlite-migration-repair
 
-# No model: each task's reference passes every database twice; the empty and supplied broken scripts do not.
+# No model: each task's reference passes every database twice; the empty and supplied broken scripts do not; a
+# deliberately retry-unsafe script passes some first run but no second run.
 uv run vf-validate sqlite-migration-repair
 
 # Single-turn chat, no tools (the `null` harness): one task with two rollouts, then all four tasks, four rollouts each.

@@ -68,12 +68,22 @@ class MigrationRepairTask(vf.Task[MigrationRepairData]):
         return float(all(result["both_runs"] for result in self.results(trace)))
 
     async def validate(self, runtime: vf.Runtime) -> bool:
-        """Model-free: the reference passes every database twice, and the empty and supplied broken scripts do not."""
+        """Model-free: the reference (and any alternative correct script) passes every database twice; the empty
+        and supplied broken scripts do not; and the retry-unsafe script passes some first run but no second run."""
         spec = TASKS[self.data.name]
-        reference = all(result["both_runs"] for result in grade(self.data.name, spec, spec["reference"]))
-        empty = not any(result["first_run"] for result in grade(self.data.name, spec, ""))
-        broken = not all(result["both_runs"] for result in grade(self.data.name, spec, spec["broken"]))
-        return reference and empty and broken
+
+        def results(sql: str) -> list[dict]:
+            return grade(self.data.name, spec, sql)
+
+        correct = [spec["reference"], *([spec["alt_reference"]] if "alt_reference" in spec else [])]
+        accepts_correct = all(result["both_runs"] for sql in correct for result in results(sql))
+        rejects_empty = not any(result["first_run"] for result in results(""))
+        rejects_broken = not all(result["both_runs"] for result in results(spec["broken"]))
+        retry_unsafe = results(spec["retry_defect"])
+        catches_retry = any(result["first_run"] for result in retry_unsafe) and not any(
+            result["both_runs"] for result in retry_unsafe
+        )
+        return accepts_correct and rejects_empty and rejects_broken and catches_retry
 
 
 class MigrationRepairTaskset(vf.Taskset[MigrationRepairTask, vf.TasksetConfig]):

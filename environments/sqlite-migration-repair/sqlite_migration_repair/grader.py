@@ -2,7 +2,9 @@
 
 The SQL runs in-process on the host, so it is confined by SQLite itself: an authorizer allows reads, and inserts,
 updates and deletes on the task's destination table only, so the schema, the source tables, `ATTACH` and
-`load_extension` are all denied. A progress handler stops the script after about a million virtual-machine steps.
+`load_extension` are all denied. A progress handler stops each run after about 100,000 virtual-machine steps, and
+no value or row may exceed 1,000 bytes. Together they bound a run's memory to a few megabytes; without the size
+limit, one `randomblob()` call per row allocates gigabytes in a handful of steps.
 """
 
 import re
@@ -21,8 +23,11 @@ READ = {
     sqlite3.SQLITE_RECURSIVE,
 }
 WRITE = {sqlite3.SQLITE_INSERT, sqlite3.SQLITE_DELETE, sqlite3.SQLITE_UPDATE}
-STEP_BUDGET = 1000
-"""Progress-handler calls, each after 1,000 virtual-machine instructions."""
+STEP_BUDGET = 100
+"""Progress-handler calls per run, each after 1,000 virtual-machine instructions. The reference scripts need under
+400 instructions for both runs together."""
+MAX_VALUE_BYTES = 1000
+"""Largest string, blob or row; the tasks' values are short identifiers and integers."""
 
 
 def extract_sql(reply: str) -> str:
@@ -69,6 +74,7 @@ def trial(task: str, spec: dict, fixture: str, sql: str) -> dict:
     """Apply `sql` to one fixture, then once more to the same database if the first run was correct."""
     initial, expected = make_fixture(task, fixture)
     with closing(sqlite3.connect(":memory:", isolation_level=None)) as db:
+        db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, MAX_VALUE_BYTES)
         db.execute("PRAGMA foreign_keys=ON")
         db.executescript(spec["schema"])
         for table, rows in initial.items():
