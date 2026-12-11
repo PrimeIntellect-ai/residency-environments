@@ -1,0 +1,35 @@
+{
+  "order_lines": {
+    "target": "lines",
+    "schema": "CREATE TABLE orders(order_id INTEGER PRIMARY KEY);\nCREATE TABLE legacy(line_id INTEGER PRIMARY KEY, order_id INTEGER REFERENCES orders, sku TEXT, qty INTEGER, unit_cents INTEGER, discount_cents INTEGER);\nCREATE TABLE lines(line_id INTEGER, order_id INTEGER REFERENCES orders, sku TEXT, net_cents INTEGER);",
+    "contract": "Copy each legacy line into lines exactly once by line_id. Preserve its order and SKU; net_cents is quantity times unit_cents minus the discount for the whole line. A NULL discount means zero. Identical purchases with different line_ids are separate lines. Existing matching lines are already correct; lines not in legacy must remain untouched. The schema deliberately has no unique constraint on lines.line_id.",
+    "broken": "INSERT INTO lines SELECT line_id, order_id, sku, qty * unit_cents FROM legacy;",
+    "reference": "INSERT INTO lines SELECT l.line_id,l.order_id,l.sku,l.qty*l.unit_cents-coalesce(l.discount_cents,0) FROM legacy l WHERE NOT EXISTS (SELECT 1 FROM lines t WHERE t.line_id=l.line_id);",
+    "retry_defect": "INSERT INTO lines SELECT line_id,order_id,sku,qty*unit_cents-coalesce(discount_cents,0) FROM legacy;",
+    "alt_reference": "INSERT INTO lines SELECT line_id,order_id,sku,qty*unit_cents-ifnull(discount_cents,0) FROM legacy WHERE line_id NOT IN (SELECT line_id FROM lines WHERE line_id IS NOT NULL);"
+  },
+  "account_balances": {
+    "target": "balances",
+    "schema": "CREATE TABLE accounts(id INTEGER PRIMARY KEY, opening_cents INTEGER);\nCREATE TABLE adjustments(event_id INTEGER PRIMARY KEY, account_id INTEGER REFERENCES accounts, delta_cents INTEGER);\nCREATE TABLE balances(account_id INTEGER PRIMARY KEY REFERENCES accounts, balance_cents INTEGER);",
+    "contract": "Materialize exactly one balance per account, including accounts with no adjustments. The balance is opening_cents plus every signed delta for that account. Two events of the same amount are separate events. Existing balances may be stale; replace their amounts with the authoritative result.",
+    "broken": "INSERT OR REPLACE INTO balances SELECT a.id, a.opening_cents+SUM(DISTINCT e.delta_cents) FROM accounts a JOIN adjustments e ON a.id=e.account_id GROUP BY a.id;",
+    "reference": "INSERT OR REPLACE INTO balances SELECT a.id,a.opening_cents+coalesce((SELECT sum(delta_cents) FROM adjustments e WHERE e.account_id=a.id),0) FROM accounts a;",
+    "retry_defect": "INSERT INTO balances SELECT a.id,a.opening_cents+coalesce(sum(e.delta_cents),0) FROM accounts a LEFT JOIN adjustments e ON e.account_id=a.id GROUP BY a.id ON CONFLICT(account_id) DO UPDATE SET balance_cents=balances.balance_cents+excluded.balance_cents;"
+  },
+  "invoice_fees": {
+    "target": "invoice_net",
+    "schema": "CREATE TABLE invoices(id INTEGER PRIMARY KEY, paid_cents INTEGER, fee_cents INTEGER);\nCREATE TABLE invoice_net(id INTEGER PRIMARY KEY REFERENCES invoices, net_cents INTEGER NOT NULL, reviewed INTEGER NOT NULL DEFAULT 0);",
+    "contract": "For every invoice, set net_cents to paid_cents minus fee_cents (NULL fee means zero). Update any stale net amount. The reviewed flag is owned by a human reviewer: preserve its old value on rows already present and set it to zero only on new rows.",
+    "broken": "INSERT OR REPLACE INTO invoice_net(id,net_cents) SELECT id,paid_cents-coalesce(fee_cents,0) FROM invoices;",
+    "reference": "INSERT INTO invoice_net(id,net_cents) SELECT id,paid_cents-coalesce(fee_cents,0) FROM invoices WHERE true ON CONFLICT(id) DO UPDATE SET net_cents=excluded.net_cents;",
+    "retry_defect": "INSERT INTO invoice_net(id,net_cents) SELECT id,paid_cents-coalesce(fee_cents,0) FROM invoices WHERE true ON CONFLICT(id) DO UPDATE SET net_cents=invoice_net.net_cents+excluded.net_cents;"
+  },
+  "warehouse_stock": {
+    "target": "stock",
+    "schema": "CREATE TABLE legacy_stock(site TEXT, sku TEXT, units INTEGER, PRIMARY KEY(site,sku));\nCREATE TABLE stock(site TEXT, sku TEXT, units INTEGER, PRIMARY KEY(site,sku));",
+    "contract": "Materialize each legacy (site,sku) row's current units. Units are absolute counts, not deltas. Update stale counts for keys present in legacy. Preserve stock rows that have no matching legacy (site,sku), including items sharing a SKU with a different site.",
+    "broken": "DELETE FROM stock WHERE sku IN (SELECT sku FROM legacy_stock); INSERT INTO stock SELECT * FROM legacy_stock;",
+    "reference": "INSERT INTO stock SELECT site,sku,units FROM legacy_stock WHERE true ON CONFLICT(site,sku) DO UPDATE SET units=excluded.units;",
+    "retry_defect": "INSERT INTO stock SELECT site,sku,units FROM legacy_stock WHERE true ON CONFLICT(site,sku) DO UPDATE SET units=stock.units+excluded.units;"
+  }
+}
