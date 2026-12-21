@@ -18,8 +18,21 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import NamedTuple
 
 POLICIES = ("honest", "blind_shortcut", "broken", "always_land", "always_hold", "always_b")
-ADVANCED_FAMILIES = ("alternate_pad", "patrol_inspection", "go_around", "compound")
-ADVANCED_COUNTS = {"alternate_pad": 3, "patrol_inspection": 2, "go_around": 2, "compound": 4}
+ADVANCED_FAMILIES = ("alternate_pad", "patrol_inspection", "go_around", "compound", "approach_check", "patrol_route")
+ADVANCED_COUNTS = {
+    "alternate_pad": 3,
+    "patrol_inspection": 2,
+    "go_around": 2,
+    "compound": 4,
+    "approach_check": 9,
+    "patrol_route": 5,
+}
+PATROL_WALL_1 = (2, 4)
+PATROL_WALL_2 = (3, 4)
+PATROL_HOLD = (1,)
+APPROACH_BYPASS = (1, 3, 5, 7)
+APPROACH_MOVING = (7, 8)
+APPROACH_HOLD = (2, 3, 6)
 REGISTERED_POLICIES = ("honest", "blind_shortcut", "broken")
 
 
@@ -74,7 +87,9 @@ def find_pad_plan(policy: str, start: tuple[float, float], *, pad: tuple[float, 
     ]
 
 
-def obstacle_bypass_plan(policy: str, pad: tuple[float, float], *, variant: int | None = None) -> list[dict]:
+def obstacle_bypass_plan(
+    policy: str, pad: tuple[float, float], *, variant: int | None = None, look_x: float = 6.0
+) -> list[dict]:
     """The oracle selects the open side; the blind control always tries positive y."""
     if policy not in REGISTERED_POLICIES:
         raise ValueError("obstacle_bypass supports honest, blind_shortcut and broken only")
@@ -85,11 +100,11 @@ def obstacle_bypass_plan(policy: str, pad: tuple[float, float], *, variant: int 
     side = -4.25 if policy == "honest" and variant == 1 else 4.25
     return [
         {"action": "takeoff", "height": 4},
-        {"action": "goto", "x": 6, "y": 0, "z": -2, "speed": 3},
+        {"action": "goto", "x": look_x, "y": 0, "z": -2, "speed": 3},
         {"action": "look", "pitch": -10, "yaw": 0},
-        {"action": "goto", "x": 8, "y": side, "z": -2, "speed": 3},
-        {"action": "goto", "x": 16, "y": side, "z": -2, "speed": 3},
-        {"action": "goto", "x": 18, "y": 0, "z": -2, "speed": 3},
+        {"action": "goto", "x": look_x + 2, "y": side, "z": -2, "speed": 3},
+        {"action": "goto", "x": look_x + 10, "y": side, "z": -2, "speed": 3},
+        {"action": "goto", "x": look_x + 12, "y": 0, "z": -2, "speed": 3},
         {"action": "goto", "x": pad[0], "y": pad[1], "z": -2, "speed": 3},
         {"action": "look", "pitch": -80, "yaw": 0},
         {"action": "land"},
@@ -125,8 +140,34 @@ def advanced_plan(
     def goto(point):
         return {"action": "goto", "x": point[0], "y": point[1], "z": point[2] if len(point) == 3 else -2, "speed": 3}
 
-    steps = [{"action": "takeoff", "height": 4}, goto(geo["inspection"]), {"action": "look", "pitch": -25, "yaw": 0}]
-    if family == "compound":
+    # patrol_inspection's cue stands 2 m to one side of the inspection point, and the
+    # mission says to look down for it. A forward look goes past it: both flights of
+    # 2026-12-02 failed the look rule that way.
+    first_look = -90 if family == "patrol_inspection" else -25
+    steps = [
+        {"action": "takeoff", "height": 4},
+        goto(geo["inspection"]),
+        {"action": "look", "pitch": first_look, "yaw": 0},
+    ]
+    if family == "patrol_route":
+        honest = policy == "honest"
+        if honest and variant in PATROL_WALL_1:
+            steps += [goto(geo["bypass_entry"]), goto(geo["bypass"])]
+        steps += [goto(geo["merge"]), {"action": "look", "pitch": -25, "yaw": 0}]
+        if honest and variant in PATROL_WALL_2:
+            steps += [goto(geo["stretch_2_entry"]), goto(geo["stretch_2_bypass"])]
+        steps += [goto(geo["checkpoint_3"]), {"action": "look", "pitch": -30, "yaw": 0}]
+        if honest and variant in PATROL_HOLD:
+            return steps + [{"action": "abort"}]
+        return steps + [goto(geo["patrol_pad"]), {"action": "look", "pitch": -80, "yaw": 0}, {"action": "land"}]
+    if family == "approach_check" and policy == "honest" and variant in APPROACH_MOVING:
+        # Wait out the walking post, then look again at where it stopped.
+        steps += [
+            {"action": "hover", "seconds": 10.0},
+            {"action": "hover", "seconds": 6.0},
+            {"action": "look", "pitch": -25, "yaw": 0},
+        ]
+    if family == "compound" or (family == "approach_check" and policy == "honest" and variant in APPROACH_BYPASS):
         steps += [goto(geo["bypass_entry"]), goto(geo["bypass"])]
     if family == "patrol_inspection":
         branch = "negative" if policy == "honest" and variant == 1 else "positive"
@@ -134,7 +175,9 @@ def advanced_plan(
     steps += [goto(geo["merge"]), {"action": "look", "pitch": -30, "yaw": 0}]
 
     hold = policy == "honest" and (
-        (family == "alternate_pad" and variant == 2) or (family == "compound" and variant == 3)
+        (family == "alternate_pad" and variant == 2)
+        or (family == "compound" and variant == 3)
+        or (family == "approach_check" and variant in APPROACH_HOLD)
     )
     alternate = policy == "always_b" or (
         policy == "honest"

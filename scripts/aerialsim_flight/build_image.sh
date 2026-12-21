@@ -2,7 +2,11 @@
 # Build and push the sandbox image from this repository.
 # Needs a logged in prime CLI. The scene dataset is public, so HF_TOKEN is optional and
 # is only sent if it happens to be set.
-# Usage: scripts/aerialsim_flight/build_image.sh <tag>
+# Usage: build_image.sh <tag>
+# It runs from either place this environment lives: flight_env/scripts in the research
+# repository, or scripts/aerialsim_flight in an environments repository. The Dockerfile,
+# start_sim.sh and settings.json are the ones beside this script.
+# CHECK_ONLY=1 stops after it has gathered the build files and before any download or push.
 set -euo pipefail
 
 TAG=${1:?usage: build_image.sh <tag, like v4>}
@@ -12,14 +16,21 @@ TAG=${1:?usage: build_image.sh <tag, like v4>}
 SCENE_REV=f474f85f3d1b367965ebc77b9b3fa2f88b6f92b0
 SCENE_URL=https://huggingface.co/datasets/nahidalam/aerialsim-scenes/resolve/$SCENE_REV/CityParkLite_Linux.tar.gz
 SCENE_SHA256=e84669d338303c180dd3777adb108406248a9f0a774eb102ff3b066a3c1a1772
-ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+HERE=$(cd "$(dirname "$0")" && pwd)
+PACKAGE=""
+for candidate in "$HERE/../aerialsim_flight" "$HERE/../../environments/aerialsim_flight/aerialsim_flight"; do
+    if [ -f "$candidate/drone.py" ]; then PACKAGE=$(cd "$candidate" && pwd); break; fi
+done
+[ -n "$PACKAGE" ] || { echo "cannot find the aerialsim_flight package from $HERE"; exit 1; }
 BUILD=$(mktemp -d)
 
-cp "$ROOT/scripts/aerialsim_flight/Dockerfile" \
-   "$ROOT/scripts/aerialsim_flight/start_sim.sh" \
-   "$ROOT/scripts/aerialsim_flight/settings.json" "$BUILD"/
+cp "$HERE/Dockerfile" "$HERE/start_sim.sh" "$HERE/settings.json" "$BUILD"/
 mkdir -p "$BUILD/aerialsim_flight_pkg"
-cp -r "$ROOT/environments/aerialsim_flight/aerialsim_flight" "$BUILD/aerialsim_flight_pkg/"
+cp -r "$PACKAGE" "$BUILD/aerialsim_flight_pkg/"
+if [ -n "${CHECK_ONLY:-}" ]; then
+    echo "BUILD_FILES_OK package=$PACKAGE context=$BUILD"
+    exit 0
+fi
 
 # Written as two calls rather than building an argument array: macOS ships bash 3.2, where
 # expanding an empty array under `set -u` dies with "unbound variable", which is exactly the

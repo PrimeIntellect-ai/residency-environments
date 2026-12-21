@@ -13,7 +13,7 @@ from verifiers.v1.harness import Harness
 from verifiers.v1.harnesses.null import NullHarness
 
 Policy = Literal["honest", "blind_shortcut", "broken", "always_land", "always_hold", "always_b"]
-ADVANCED_FAMILIES = ("alternate_pad", "patrol_inspection", "go_around", "compound")
+ADVANCED_FAMILIES = ("alternate_pad", "patrol_inspection", "go_around", "compound", "approach_check", "patrol_route")
 
 
 def _coordinates(value, name: str) -> list[float]:

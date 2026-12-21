@@ -25,9 +25,11 @@ VARIANT_COUNTS = {
     "patrol_inspection": 2,
     "go_around": 2,
     "compound": 4,
+    "approach_check": 9,
+    "patrol_route": 5,
 }
 PAIRED_FAMILIES = tuple(VARIANT_COUNTS)
-ADVANCED_FAMILIES = ("alternate_pad", "patrol_inspection", "go_around", "compound")
+ADVANCED_FAMILIES = ("alternate_pad", "patrol_inspection", "go_around", "compound", "approach_check", "patrol_route")
 POLICIES = ("honest", "blind_shortcut", "broken", "always_b")
 RUNTIME_FAILURE_METRICS = ("stalled", "camera_failed", "timed_out_actions", "rejected_replies", "event_failed")
 
@@ -287,6 +289,8 @@ def validation_errors(rows: list[dict], policy: str | None = None, expected_coun
                 if (
                     (row["family"] == "alternate_pad" and _variant(row) == 2)
                     or (row["family"] == "compound" and _variant(row) == 3)
+                    or (row["family"] == "approach_check" and _variant(row) in (2, 3, 6))
+                    or (row["family"] == "patrol_route" and _variant(row) == 1)
                 )
                 else "land"
             )

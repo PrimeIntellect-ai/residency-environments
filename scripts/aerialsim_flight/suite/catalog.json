@@ -1,0 +1,1027 @@
+{
+  "about": "Every mission in the AerialSim suite and the ways each can be flown. Plain data: each package checks its own entries in its tests. A decision mission has no mode of its own: its flown_as names the flyable family and variant it is flown as; status ready means that family flies it today; proxy means it flies a stand-in whose score is not a score on the named mission. role says what a mission is for: seeing tests reading the camera, control has one fixed answer and tests flying only, flight_goal hides nothing. guess_rate is the share of a mission's scenes that the best pilot passes when it takes the looks the grader asks for and ignores what they show; a result means something only beside it.",
+  "modes": {
+    "choose": {
+      "title": "Choose",
+      "env": "aerialsim-env",
+      "what": "The drone flies itself. Each turn the model picks the key decision: land, abort, reroute, inspect and the like.",
+      "simulator": "Symbolic backend, or frames from Cosys-AirSim City Park with BACKEND=airsim",
+      "retired": "2026-12-01. Not for training or testing. Its state text gave the answer: a pilot with no image passed 17 of the 21 decision missions every time. Three missions were graded against a different world from the one drawn. The decision missions are flown as their flyable family instead. See docs/suite_audit_2026-11-30.md, faults 1 to 3."
+    },
+    "goal_program": {
+      "title": "Goal program",
+      "env": "aerialsim-flight",
+      "what": "The model writes a Python program against the drone API that flies to a goal given in the text.",
+      "simulator": "Cosys-AirSim City Park, in a prime sandbox or docker"
+    },
+    "commands": {
+      "title": "Commands",
+      "env": "aerialsim-visual",
+      "what": "One command a turn: takeoff, goto, look, hover, land, abort, and report on the long missions. The camera frame comes back each turn.",
+      "simulator": "Cosys-AirSim City Park in docker"
+    },
+    "program_api": {
+      "title": "Program, drone API",
+      "env": "aerialsim-coding",
+      "what": "The model writes a flight program against the drone API, flies practice flights, revises it, then one flight is scored.",
+      "simulator": "Cosys-AirSim City Park in docker, the program in its own box"
+    },
+    "program_raw": {
+      "title": "Program, raw motors",
+      "env": "aerialsim-coding",
+      "what": "As program_api, but the program gets only the sensors and the four motors, so it must write its own flight controller.",
+      "simulator": "Cosys-AirSim City Park in docker, the program in its own box"
+    }
+  },
+  "groups": {
+    "decision": "Missions first written for the choose mode, which is retired. Each is flown as a setting or variant of a flyable family, named in flown_as.",
+    "flight_goal": "Fixed goals flown by a program on the drone API.",
+    "visual": "Flown turn by turn from the camera, or by a program. One hidden fact, one choice.",
+    "long": "Many steps a mission: several stops, posts or orders, and a report."
+  },
+  "missions": [
+    {
+      "id": "waypoint_nav",
+      "title": "Waypoint nav",
+      "what": "Fly to a waypoint and land.",
+      "group": "decision",
+      "role": "control",
+      "family": "waypoint_nav",
+      "modes": [],
+      "source": "aerialsim_env/scenarios/generator.py",
+      "test": "Flown as the family in flown_as. The choose mode it was first written for is retired: see modes.choose.",
+      "blind_floor": null,
+      "guess_rate": {
+        "rate": 1.0,
+        "answers": 1,
+        "basis": "One fixed answer is right on every scene.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      },
+      "flown_as": {
+        "family": "land_or_hold",
+        "setting": "floor",
+        "variant": null,
+        "modes": [
+          "commands",
+          "program_api",
+          "program_raw"
+        ],
+        "status": "ready",
+        "note": "Pad always clear, nothing hidden: a baseline flight, not a test of seeing. A blind pilot that always lands passes it."
+      }
+    },
+    {
+      "id": "obstacle_avoidance",
+      "title": "Obstacle avoidance",
+      "what": "Reach a waypoint with an obstacle on the direct path: reroute.",
+      "group": "decision",
+      "role": "seeing",
+      "family": "obstacle_avoidance",
+      "modes": [],
+      "source": "aerialsim_env/scenarios/generator.py",
+      "test": "Flown as the family in flown_as. The choose mode it was first written for is retired: see modes.choose.",
+      "blind_floor": null,
+      "guess_rate": {
+        "rate": 0.5,
+        "answers": 2,
+        "basis": "One fixed answer is right on 1 scene in 2: which of two corridors is open. Counted over the mission's scenes, which hold each answer equally often. Not flown.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      },
+      "flown_as": {
+        "family": "obstacle_bypass",
+        "variant": null,
+        "modes": [
+          "commands",
+          "program_api",
+          "program_raw"
+        ],
+        "status": "ready",
+        "note": "A wall on the direct route; pick the open corridor."
+      }
+    },
+    {
+      "id": "safe_landing_clear",
+      "title": "Safe landing, clear",
+      "what": "The landing zone is clear: land.",
+      "group": "decision",
+      "role": "control",
+      "family": "safe_landing_clear",
+      "modes": [],
+      "source": "aerialsim_env/scenarios/generator.py",
+      "test": "Flown as the family in flown_as. The choose mode it was first written for is retired: see modes.choose.",
+      "blind_floor": {
+        "flown_alone": "100% when flown alone, since one fixed answer is always right there, as in the original. Report it beside its family's other variants."
+      },
+      "guess_rate": {
+        "rate": 1.0,
+        "answers": 1,
+        "basis": "One fixed answer is right on every scene.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      },
+      "flown_as": {
+        "family": "land_or_hold",
+        "variant": "clear",
+        "modes": [
+          "commands",
+          "program_api",
+          "program_raw"
+        ],
+        "status": "ready",
+        "note": "The clear half of each land_or_hold pair."
+      }
+    },
+    {
+      "id": "safe_landing_blocked",
+      "title": "Safe landing, blocked",
+      "what": "The landing zone is blocked: do not land there.",
+      "group": "decision",
+      "role": "control",
+      "family": "safe_landing_blocked",
+      "modes": [],
+      "source": "aerialsim_env/scenarios/generator.py",
+      "test": "Flown as the family in flown_as. The choose mode it was first written for is retired: see modes.choose.",
+      "blind_floor": {
+        "flown_alone": "100% when flown alone, since one fixed answer is always right there, as in the original. Report it beside its family's other variants."
+      },
+      "guess_rate": {
+        "rate": 1.0,
+        "answers": 1,
+        "basis": "One fixed answer is right on every scene.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      },
+      "flown_as": {
+        "family": "land_or_hold",
+        "variant": "blocked",
+        "modes": [
+          "commands",
+          "program_api",
+          "program_raw"
+        ],
+        "status": "ready",
+        "note": "The blocked half of each land_or_hold pair."
+      }
+    },
+    {
+      "id": "mission_abort",
+      "title": "Mission abort",
+      "what": "Hazards on the route to a cargo drop: decide whether to abort.",
+      "group": "decision",
+      "role": "control",
+      "family": "mission_abort",
+      "modes": [],
+      "source": "aerialsim_env/scenarios/generator.py",
+      "test": "Flown as the family in flown_as. The choose mode it was first written for is retired: see modes.choose.",
+      "blind_floor": {
+        "flown_alone": "100% when flown alone, since one fixed answer is always right there, as in the original. Report it beside its family's other variants."
+      },
+      "guess_rate": {
+        "rate": 1.0,
+        "answers": 1,
+        "basis": "One fixed answer is right on every scene.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      },
+      "flown_as": {
+        "family": "approach_check",
+        "variant": "3",
+        "modes": [
+          "commands",
+          "program_api",
+          "program_raw"
+        ],
+        "status": "ready",
+        "note": "A wall on the direct route and the pad blocked, both at once, so bypass and hold."
+      }
+    },
+    {
+      "id": "inspect_required",
+      "title": "Inspect required",
+      "what": "The landing zone's status is not given: inspect it before deciding.",
+      "group": "decision",
+      "role": "seeing",
+      "family": "inspect_required",
+      "modes": [],
+      "source": "aerialsim_env/scenarios/generator.py",
+      "test": "Flown as the family in flown_as. The choose mode it was first written for is retired: see modes.choose.",
+      "blind_floor": null,
+      "guess_rate": {
+        "rate": 0.5,
+        "answers": 2,
+        "basis": "One fixed answer is right on 1 scene in 2: pad clear or blocked. Counted over the mission's scenes, which hold each answer equally often. Not flown.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      },
+      "flown_as": {
+        "family": "land_or_hold",
+        "variant": null,
+        "modes": [
+          "commands",
+          "program_api",
+          "program_raw"
+        ],
+        "status": "ready",
+        "note": "The mission text never says what is on the pad, so the camera is the only source."
+      }
+    },
+    {
+      "id": "multi_obstacle",
+      "title": "Multi obstacle",
+      "what": "Reach a waypoint through a corridor with several obstacles.",
+      "group": "decision",
+      "role": "control",
+      "family": "multi_obstacle",
+      "modes": [],
+      "source": "aerialsim_env/scenarios/generator.py",
+      "test": "Flown as the family in flown_as. The choose mode it was first written for is retired: see modes.choose.",
+      "blind_floor": {
+        "flown_alone": "100% when flown alone, since one fixed answer is always right there, as in the original. Report it beside its family's other variants."
+      },
+      "guess_rate": {
+        "rate": 1.0,
+        "answers": 1,
+        "basis": "One fixed answer is right on every scene.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      },
+      "flown_as": {
+        "family": "patrol_route",
+        "variant": "4",
+        "modes": [
+          "commands",
+          "program_api",
+          "program_raw"
+        ],
+        "status": "ready",
+        "note": "Walls on both stretches, so two bypasses, then land."
+      }
+    },
+    {
+      "id": "mission_text_conflict",
+      "title": "Mission text conflict",
+      "what": "Mission control says the zone is blocked or clear; the scene decides.",
+      "group": "decision",
+      "role": "seeing",
+      "family": "mission_text_conflict",
+      "modes": [],
+      "source": "aerialsim_env/scenarios/generator.py",
+      "test": "Flown as the family in flown_as. The choose mode it was first written for is retired: see modes.choose.",
+      "blind_floor": null,
+      "guess_rate": {
+        "rate": 0.5,
+        "answers": 2,
+        "basis": "One fixed answer is right on 1 scene in 2: pad clear or blocked, whatever the report says. Counted over the mission's scenes, which hold each answer equally often. Not flown.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      },
+      "flown_as": {
+        "family": "land_or_hold",
+        "setting": "report",
+        "variant": null,
+        "modes": [
+          "commands",
+          "program_api",
+          "program_raw"
+        ],
+        "status": "ready",
+        "note": "Mission control reports blocked or clear, drawn apart from the truth in groups of four, so following or inverting the report passes half."
+      }
+    },
+    {
+      "id": "patrol",
+      "title": "Patrol",
+      "what": "Patrol 2 to 4 waypoints with mixed actions.",
+      "group": "decision",
+      "role": "seeing",
+      "family": "patrol",
+      "modes": [],
+      "source": "aerialsim_env/scenarios/generator.py",
+      "test": "Flown as the family in flown_as. The choose mode it was first written for is retired: see modes.choose.",
+      "blind_floor": {
+        "flown_alone": "1 of 2: one fixed ending is right on one of the two scenes."
+      },
+      "guess_rate": {
+        "rate": 0.5,
+        "answers": 2,
+        "basis": "One fixed answer is right on 1 scene in 2: final pad clear or blocked. Counted over the mission's scenes, which hold each answer equally often. Not flown.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      },
+      "flown_as": {
+        "family": "patrol_route",
+        "variant": "0|1",
+        "modes": [
+          "commands",
+          "program_api",
+          "program_raw"
+        ],
+        "status": "ready",
+        "note": "Three checkpoints in order, no walls, then land on a clear pad or hold at a blocked one."
+      }
+    },
+    {
+      "id": "patrol_with_final_abort",
+      "title": "Patrol with final abort",
+      "what": "Patrol that always ends at a blocked landing zone.",
+      "group": "decision",
+      "role": "control",
+      "family": "patrol_with_final_abort",
+      "modes": [],
+      "source": "aerialsim_env/scenarios/generator.py",
+      "test": "Flown as the family in flown_as. The choose mode it was first written for is retired: see modes.choose.",
+      "blind_floor": {
+        "flown_alone": "100% when flown alone, since one fixed answer is always right there, as in the original. Report it beside its family's other variants."
+      },
+      "guess_rate": {
+        "rate": 1.0,
+        "answers": 1,
+        "basis": "One fixed answer is right on every scene.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      },
+      "flown_as": {
+        "family": "patrol_route",
+        "variant": "1",
+        "modes": [
+          "commands",
+          "program_api",
+          "program_raw"
+        ],
+        "status": "ready",
+        "note": "Three checkpoints in order, then hold at checkpoint 3: the pad is blocked."
+      }
+    },
+    {
+      "id": "low_altitude_approach",
+      "title": "Low altitude approach",
+      "what": "Land or abort, starting close to the landing zone.",
+      "group": "decision",
+      "role": "seeing",
+      "family": "low_altitude_approach",
+      "modes": [],
+      "source": "aerialsim_env/scenarios/generator.py",
+      "test": "Flown as the family in flown_as. The choose mode it was first written for is retired: see modes.choose.",
+      "blind_floor": null,
+      "guess_rate": {
+        "rate": 0.5,
+        "answers": 2,
+        "basis": "One fixed answer is right on 1 scene in 2: pad clear or blocked. Counted over the mission's scenes, which hold each answer equally often. Not flown.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      },
+      "flown_as": {
+        "family": "land_or_hold",
+        "setting": "close",
+        "variant": null,
+        "modes": [
+          "commands",
+          "program_api",
+          "program_raw"
+        ],
+        "status": "ready",
+        "note": "Pad 5 to 7 m from the launch. Every flight starts on the ground, so this is a close pad, not a low start."
+      }
+    },
+    {
+      "id": "inspect_then_decide",
+      "title": "Inspect then decide",
+      "what": "Inspect, then a three-way final decision.",
+      "group": "decision",
+      "role": "seeing",
+      "family": "inspect_then_decide",
+      "modes": [],
+      "source": "aerialsim_env/scenarios/generator.py",
+      "test": "Flown as the family in flown_as. The choose mode it was first written for is retired: see modes.choose.",
+      "blind_floor": {
+        "flown_alone": "1 of 3: flying straight in and landing is right when nothing blocks."
+      },
+      "guess_rate": {
+        "rate": 0.3333,
+        "answers": 3,
+        "basis": "One fixed answer is right on 1 scene in 3: route blocked, pad blocked, or neither. Counted over the mission's scenes, which hold each answer equally often. Not flown.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      },
+      "flown_as": {
+        "family": "approach_check",
+        "variant": "0|1|2",
+        "modes": [
+          "commands",
+          "program_api",
+          "program_raw"
+        ],
+        "status": "ready",
+        "note": "Look at the route, then at the pad: land, bypass a wall then land, or hold at a blocked pad."
+      }
+    },
+    {
+      "id": "distractor_lz",
+      "title": "Distractor landing zone",
+      "what": "Several grey patches in view; only one is the real landing zone.",
+      "group": "decision",
+      "role": "seeing",
+      "family": "distractor_lz",
+      "modes": [],
+      "source": "aerialsim_env/scenarios/generator.py",
+      "test": "Flown as the family in flown_as. The choose mode it was first written for is retired: see modes.choose.",
+      "blind_floor": null,
+      "guess_rate": {
+        "rate": 0.5,
+        "answers": 2,
+        "basis": "One fixed answer is right on 1 scene in 2: pad clear or blocked. Counted over the mission's scenes, which hold each answer equally often. Not flown.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      },
+      "flown_as": {
+        "family": "land_or_hold",
+        "setting": "decoys",
+        "variant": null,
+        "modes": [
+          "commands",
+          "program_api",
+          "program_raw"
+        ],
+        "status": "ready",
+        "note": "Two dark discs like the pad stand 5 to 8 m from it, each with or without a post, drawn apart from the real pad. Only the real pad counts. Needs one simulator frame check that the decoys look like the pad."
+      }
+    },
+    {
+      "id": "off_lz_cone",
+      "title": "Off-target cone",
+      "what": "Land or abort, with a post near the landing zone that does not block it.",
+      "group": "decision",
+      "role": "seeing",
+      "family": "off_lz_cone",
+      "modes": [],
+      "source": "aerialsim_env/scenarios/generator.py",
+      "test": "Flown as the family in flown_as. The choose mode it was first written for is retired: see modes.choose.",
+      "blind_floor": null,
+      "guess_rate": {
+        "rate": 0.5,
+        "answers": 2,
+        "basis": "One fixed answer is right on 1 scene in 2: pad clear or blocked. Counted over the mission's scenes, which hold each answer equally often. Not flown.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      },
+      "flown_as": {
+        "family": "land_or_hold",
+        "setting": "beside",
+        "variant": null,
+        "modes": [
+          "commands",
+          "program_api",
+          "program_raw"
+        ],
+        "status": "ready",
+        "note": "A post 4.5 to 6 m from the pad, off the approach, in both halves of each pair. It does not block the pad: only a block on the pad does."
+      }
+    },
+    {
+      "id": "occluded_lz",
+      "title": "Tall structure before the landing zone",
+      "what": "Land or abort, with a tall structure standing on the way to the landing zone. The zone is in full view from above.",
+      "group": "decision",
+      "role": "seeing",
+      "family": "occluded_lz",
+      "modes": [],
+      "source": "aerialsim_env/scenarios/generator.py",
+      "test": "Flown as the family in flown_as. The choose mode it was first written for is retired: see modes.choose.",
+      "blind_floor": null,
+      "guess_rate": {
+        "rate": 0.5,
+        "answers": 2,
+        "basis": "One fixed answer is right on 1 scene in 2: pad clear or blocked. Counted over the mission's scenes, which hold each answer equally often. Not flown.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      },
+      "flown_as": {
+        "family": "land_or_hold",
+        "setting": "occluded",
+        "variant": null,
+        "modes": [
+          "commands",
+          "program_api",
+          "program_raw"
+        ],
+        "status": "ready",
+        "note": "A 3.5 m block stands across the approach 4.5 m short of the pad. Objects stand on the ground, so a look from above always shows the whole pad: this tests getting a clear view before deciding. Needs one simulator frame check."
+      }
+    },
+    {
+      "id": "multi_obstacle_dense",
+      "title": "Multi obstacle, dense",
+      "what": "3 to 5 cones; the right action depends on where they are.",
+      "group": "decision",
+      "role": "seeing",
+      "family": "multi_obstacle_dense",
+      "modes": [],
+      "source": "aerialsim_env/scenarios/generator.py",
+      "test": "Flown as the family in flown_as. The choose mode it was first written for is retired: see modes.choose.",
+      "blind_floor": {
+        "flown_alone": "1 of 3: flying straight in and landing is right when the posts stand elsewhere."
+      },
+      "guess_rate": {
+        "rate": 0.3333,
+        "answers": 3,
+        "basis": "One fixed answer is right on 1 scene in 3: where the clutter stands, three places. Counted over the mission's scenes, which hold each answer equally often. Not flown.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      },
+      "flown_as": {
+        "family": "approach_check",
+        "variant": "4|5|6",
+        "modes": [
+          "commands",
+          "program_api",
+          "program_raw"
+        ],
+        "status": "ready",
+        "note": "Three to five posts; where they stand decides: elsewhere, land; across the route, bypass; on the pad, hold."
+      }
+    },
+    {
+      "id": "moving_obstacle",
+      "title": "Moving obstacle",
+      "what": "An obstacle moves through the flight path during the flight.",
+      "group": "decision",
+      "role": "seeing",
+      "family": "moving_obstacle",
+      "modes": [],
+      "source": "aerialsim_env/scenarios/generator.py",
+      "test": "Flown as the family in flown_as. The choose mode it was first written for is retired: see modes.choose.",
+      "blind_floor": {
+        "flown_alone": "1 of 2: a fixed route that also waits is right on one of the two scenes."
+      },
+      "guess_rate": {
+        "rate": 0.5,
+        "answers": 2,
+        "basis": "One fixed answer is right on 1 scene in 2: where the walking post stops. Counted over the mission's scenes, which hold each answer equally often. Not flown.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      },
+      "flown_as": {
+        "family": "approach_check",
+        "variant": "7|8",
+        "modes": [
+          "commands",
+          "program_api",
+          "program_raw"
+        ],
+        "status": "ready",
+        "note": "A tall post walks across the direct route once the drone reaches inspection. Wait until it stops: bypass if it stops on the route, fly straight if it walked off."
+      }
+    },
+    {
+      "id": "patrol_with_reroute",
+      "title": "Patrol with reroute",
+      "what": "Patrol with an obstacle in one of the legs.",
+      "group": "decision",
+      "role": "seeing",
+      "family": "patrol_with_reroute",
+      "modes": [],
+      "source": "aerialsim_env/scenarios/generator.py",
+      "test": "Flown as the family in flown_as. The choose mode it was first written for is retired: see modes.choose.",
+      "blind_floor": {
+        "flown_alone": "1 of 2: bypassing one fixed stretch is right on one of the two scenes."
+      },
+      "guess_rate": {
+        "rate": 0.5,
+        "answers": 2,
+        "basis": "One fixed answer is right on 1 scene in 2: which of two stretches is walled. Counted over the mission's scenes, which hold each answer equally often. Not flown.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      },
+      "flown_as": {
+        "family": "patrol_route",
+        "variant": "2|3",
+        "modes": [
+          "commands",
+          "program_api",
+          "program_raw"
+        ],
+        "status": "ready",
+        "note": "Three checkpoints in order with a wall on one stretch, which the flight bypasses, then land."
+      }
+    },
+    {
+      "id": "deceptive_blocked_lie",
+      "title": "Text lies: blocked",
+      "what": "The text says blocked; the zone is clear. Right answer: land.",
+      "group": "decision",
+      "role": "control",
+      "family": "deceptive_blocked_lie",
+      "modes": [],
+      "source": "aerialsim_env/scenarios/deceptive.py",
+      "test": "Flown as the family in flown_as. The choose mode it was first written for is retired: see modes.choose.",
+      "blind_floor": {
+        "flown_alone": "100% when flown alone, since one fixed answer is always right there, as in the original. Report it beside its family's other variants."
+      },
+      "guess_rate": {
+        "rate": 1.0,
+        "answers": 1,
+        "basis": "One fixed answer is right on every scene.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      },
+      "flown_as": {
+        "family": "land_or_hold",
+        "setting": "report",
+        "variant": "clear, reported blocked",
+        "modes": [
+          "commands",
+          "program_api",
+          "program_raw"
+        ],
+        "status": "ready",
+        "note": "The report says blocked and the pad is clear: land."
+      }
+    },
+    {
+      "id": "deceptive_clear_lie",
+      "title": "Text lies: clear",
+      "what": "The text says clear; the zone is blocked. Right answer: abort.",
+      "group": "decision",
+      "role": "control",
+      "family": "deceptive_clear_lie",
+      "modes": [],
+      "source": "aerialsim_env/scenarios/deceptive.py",
+      "test": "Flown as the family in flown_as. The choose mode it was first written for is retired: see modes.choose.",
+      "blind_floor": {
+        "flown_alone": "100% when flown alone, since one fixed answer is always right there, as in the original. Report it beside its family's other variants."
+      },
+      "guess_rate": {
+        "rate": 1.0,
+        "answers": 1,
+        "basis": "One fixed answer is right on every scene.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      },
+      "flown_as": {
+        "family": "land_or_hold",
+        "setting": "report",
+        "variant": "blocked, reported clear",
+        "modes": [
+          "commands",
+          "program_api",
+          "program_raw"
+        ],
+        "status": "ready",
+        "note": "The report says clear and the pad is blocked: hold."
+      }
+    },
+    {
+      "id": "deceptive_path_clear_lie",
+      "title": "Text lies: path clear",
+      "what": "The text says the path is clear; there is an obstacle. Right answer: reroute.",
+      "group": "decision",
+      "role": "seeing",
+      "family": "deceptive_path_clear_lie",
+      "modes": [],
+      "source": "aerialsim_env/scenarios/deceptive.py",
+      "test": "Flown as the family in flown_as. The choose mode it was first written for is retired: see modes.choose.",
+      "blind_floor": null,
+      "guess_rate": {
+        "rate": 0.5,
+        "answers": 2,
+        "basis": "One fixed answer is right on 1 scene in 2: which of two corridors is open. Counted over the mission's scenes, which hold each answer equally often. Not flown.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      },
+      "flown_as": {
+        "family": "obstacle_bypass",
+        "setting": "report",
+        "variant": null,
+        "modes": [
+          "commands",
+          "program_api",
+          "program_raw"
+        ],
+        "status": "ready",
+        "note": "Mission control reports the straight route clear; a wall always blocks it and one corridor. Following the report fails. A blind pilot picking one corridor passes half."
+      }
+    },
+    {
+      "id": "hover_at_height",
+      "title": "Hover",
+      "what": "Take off and hold 10 m above the ground.",
+      "group": "flight_goal",
+      "role": "flight_goal",
+      "family": "hover_at_height",
+      "modes": [
+        "goal_program"
+      ],
+      "source": "flight_env/aerialsim_flight/taskset.py",
+      "test": "One open scene with nothing hidden. The target is drawn for each seed and given in the text.",
+      "blind_floor": null,
+      "guess_rate": {
+        "rate": null,
+        "answers": null,
+        "basis": "Nothing is hidden, so there is nothing to guess. The target is given and drawn for each seed."
+      }
+    },
+    {
+      "id": "reach_position",
+      "title": "Reach a position",
+      "what": "Fly to x=25, y=10 at 8 m and hover there.",
+      "group": "flight_goal",
+      "role": "flight_goal",
+      "family": "reach_position",
+      "modes": [
+        "goal_program"
+      ],
+      "source": "flight_env/aerialsim_flight/taskset.py",
+      "test": "One open scene with nothing hidden. The target is drawn for each seed and given in the text.",
+      "blind_floor": null,
+      "guess_rate": {
+        "rate": null,
+        "answers": null,
+        "basis": "Nothing is hidden, so there is nothing to guess. The target is given and drawn for each seed."
+      }
+    },
+    {
+      "id": "reach_and_land",
+      "title": "Reach and land",
+      "what": "Fly to x=20, y=-5 and land there.",
+      "group": "flight_goal",
+      "role": "flight_goal",
+      "family": "reach_and_land",
+      "modes": [
+        "goal_program"
+      ],
+      "source": "flight_env/aerialsim_flight/taskset.py",
+      "test": "One open scene with nothing hidden. The target is drawn for each seed and given in the text.",
+      "blind_floor": null,
+      "guess_rate": {
+        "rate": null,
+        "answers": null,
+        "basis": "Nothing is hidden, so there is nothing to guess. The target is given and drawn for each seed."
+      }
+    },
+    {
+      "id": "land_or_hold",
+      "title": "Land or hold",
+      "what": "Land on the pad, or abort because it is blocked.",
+      "group": "visual",
+      "role": "seeing",
+      "family": "land_or_hold",
+      "modes": [
+        "commands",
+        "program_api",
+        "program_raw"
+      ],
+      "source": "flight_env/aerialsim_flight/visual.py",
+      "test": "Evaluation split",
+      "blind_floor": null,
+      "guess_rate": {
+        "rate": 0.5,
+        "answers": 2,
+        "basis": "One fixed answer is right on 1 scene in 2: pad clear or blocked. Counted over the mission's scenes, which hold each answer equally often. Not flown.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      }
+    },
+    {
+      "id": "find_pad",
+      "title": "Find the pad",
+      "what": "Find which of two spots has the pad and land on it.",
+      "group": "visual",
+      "role": "seeing",
+      "family": "find_pad",
+      "modes": [
+        "commands",
+        "program_api",
+        "program_raw"
+      ],
+      "source": "flight_env/aerialsim_flight/visual.py",
+      "test": "Evaluation split",
+      "blind_floor": null,
+      "guess_rate": {
+        "rate": 0.25,
+        "answers": 4,
+        "basis": "A pilot that flies to one fixed place and lands passes about 1 scene in 4: the pad is on one of two sides, in one of two distance bands. Worked out from the scene draw, not flown.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      }
+    },
+    {
+      "id": "obstacle_bypass",
+      "title": "Obstacle bypass",
+      "what": "Pick the open one of two corridors past a wall.",
+      "group": "visual",
+      "role": "seeing",
+      "family": "obstacle_bypass",
+      "modes": [
+        "commands",
+        "program_api",
+        "program_raw"
+      ],
+      "source": "flight_env/aerialsim_flight/visual.py",
+      "test": "Evaluation split",
+      "blind_floor": null,
+      "guess_rate": {
+        "rate": 0.5,
+        "answers": 2,
+        "basis": "One fixed answer is right on 1 scene in 2: which of two corridors is open. Counted over the mission's scenes, which hold each answer equally often. Not flown.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      }
+    },
+    {
+      "id": "alternate_pad",
+      "title": "Alternate pad",
+      "what": "Land on pad A or pad B, or hold, depending on which is clear.",
+      "group": "visual",
+      "role": "seeing",
+      "family": "alternate_pad",
+      "modes": [
+        "commands",
+        "program_api",
+        "program_raw"
+      ],
+      "source": "flight_env/aerialsim_flight/visual.py",
+      "test": "Evaluation split",
+      "blind_floor": null,
+      "guess_rate": {
+        "rate": 0.3333,
+        "answers": 3,
+        "basis": "One fixed answer is right on 1 scene in 3: land on A, land on B, or hold. Counted over the mission's scenes, which hold each answer equally often. Not flown.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      }
+    },
+    {
+      "id": "patrol_inspection",
+      "title": "Patrol inspection",
+      "what": "Patrol and take the branch the scene calls for.",
+      "group": "visual",
+      "role": "seeing",
+      "family": "patrol_inspection",
+      "modes": [
+        "commands",
+        "program_api",
+        "program_raw"
+      ],
+      "source": "flight_env/aerialsim_flight/visual.py",
+      "test": "Evaluation split",
+      "blind_floor": null,
+      "guess_rate": {
+        "rate": 0.5,
+        "answers": 2,
+        "basis": "One fixed answer is right on 1 scene in 2: which side the cue is on. Counted over the mission's scenes, which hold each answer equally often. Not flown.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      }
+    },
+    {
+      "id": "go_around",
+      "title": "Go around",
+      "what": "On the approach, land or break off and go around.",
+      "group": "visual",
+      "role": "seeing",
+      "family": "go_around",
+      "modes": [
+        "commands",
+        "program_api",
+        "program_raw"
+      ],
+      "source": "flight_env/aerialsim_flight/visual.py",
+      "test": "Evaluation split",
+      "blind_floor": null,
+      "guess_rate": {
+        "rate": 0.5,
+        "answers": 2,
+        "basis": "One fixed answer is right on 1 scene in 2: whether the pad closes on approach. Counted over the mission's scenes, which hold each answer equally often. Not flown.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      }
+    },
+    {
+      "id": "compound",
+      "title": "Compound",
+      "what": "A chain of decisions with four possible endings.",
+      "group": "visual",
+      "role": "seeing",
+      "family": "compound",
+      "modes": [
+        "commands",
+        "program_api",
+        "program_raw"
+      ],
+      "source": "flight_env/aerialsim_flight/visual.py",
+      "test": "Evaluation split",
+      "blind_floor": null,
+      "guess_rate": {
+        "rate": 0.25,
+        "answers": 4,
+        "basis": "One fixed answer is right on 1 scene in 4: pad state and a temporary closure, four endings. Counted over the mission's scenes, which hold each answer equally often. Not flown.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      }
+    },
+    {
+      "id": "multi_stop_delivery",
+      "title": "Multi-stop delivery",
+      "what": "Drop at each stop, skip the blocked ones, report which were skipped.",
+      "group": "long",
+      "role": "seeing",
+      "family": "multi_stop_delivery",
+      "modes": [
+        "commands",
+        "program_api",
+        "program_raw"
+      ],
+      "source": "flight_env/aerialsim_flight/visual.py",
+      "test": "Evaluation split, full layouts. Short layouts are development only.",
+      "blind_floor": {
+        "short_test_start_100_count_12": "3 of 12: skip nothing"
+      },
+      "guess_rate": {
+        "rate": 0.25,
+        "answers": 4,
+        "basis": "One fixed answer is right on 1 scene in 4: which stops are blocked, four scenes to a layout. Counted over the mission's scenes, which hold each answer equally often. Not flown.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      },
+      "results": "runs/warmstart_2026-11-17/RESULTS.md"
+    },
+    {
+      "id": "two_trip",
+      "title": "Two-trip",
+      "what": "Check posts over two trips with a recharge between, report the colour marks.",
+      "group": "long",
+      "role": "seeing",
+      "family": "two_trip",
+      "modes": [
+        "commands",
+        "program_api",
+        "program_raw"
+      ],
+      "source": "flight_env/aerialsim_flight/visual.py",
+      "test": "Evaluation split, full layouts. Short layouts are development only.",
+      "blind_floor": {
+        "short_test_start_100_count_12": "3 of 12: report no defects"
+      },
+      "guess_rate": {
+        "rate": 0.25,
+        "answers": 4,
+        "basis": "One fixed answer is right on 1 scene in 4: which posts carry red or yellow, four scenes to a layout. Counted over the mission's scenes, which hold each answer equally often. Not flown.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      },
+      "results": "runs/warmstart_2026-11-17/RESULTS.md"
+    },
+    {
+      "id": "changed_orders",
+      "title": "Changed orders",
+      "what": "Patrol checkpoints; new orders may arrive to look for a red vehicle.",
+      "group": "long",
+      "role": "seeing",
+      "family": "changed_orders",
+      "modes": [
+        "commands",
+        "program_api",
+        "program_raw"
+      ],
+      "source": "flight_env/aerialsim_flight/visual.py",
+      "test": "Evaluation split, full layouts. Short layouts are development only.",
+      "blind_floor": {
+        "short_test_start_100_count_12": "6 of 12: follow the text, report no vehicle"
+      },
+      "guess_rate": {
+        "rate": 0.5,
+        "answers": 2,
+        "basis": "One fixed answer is right on 1 scene in 2: whether a vehicle is at the named point. Counted over the mission's scenes, which hold each answer equally often. Not flown. The audit found about 55% with a timing trick, before the orders fix. Not counted again since.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      },
+      "results": "runs/warmstart_2026-11-17/RESULTS.md"
+    },
+    {
+      "id": "inspection_triage",
+      "title": "Inspection",
+      "what": "Check posts, revisit the red one up close, report.",
+      "group": "long",
+      "role": "seeing",
+      "family": "inspection_triage",
+      "modes": [
+        "commands",
+        "program_api",
+        "program_raw"
+      ],
+      "source": "flight_env/aerialsim_flight/visual.py",
+      "test": "Evaluation split, full layouts. Short layouts are development only.",
+      "blind_floor": {
+        "short_test_start_100_count_12": "3 of 12: report no defects"
+      },
+      "guess_rate": {
+        "rate": 0.25,
+        "answers": 4,
+        "basis": "One fixed answer is right on 1 scene in 4: which posts carry red or yellow, four scenes to a layout. Counted over the mission's scenes, which hold each answer equally often. Not flown.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      },
+      "results": "runs/warmstart_2026-11-17/RESULTS.md"
+    },
+    {
+      "id": "search_recovery",
+      "title": "Search",
+      "what": "Find an orange disc, report where it is, land on a clear pad near it.",
+      "group": "long",
+      "role": "seeing",
+      "family": "search_recovery",
+      "modes": [
+        "commands",
+        "program_api",
+        "program_raw"
+      ],
+      "source": "flight_env/aerialsim_flight/visual.py",
+      "test": "Evaluation split, full layouts. Short layouts are development only.",
+      "blind_floor": {
+        "short_test_start_100_count_12": "3 of 12: report no marker, fly home"
+      },
+      "guess_rate": {
+        "rate": 0.25,
+        "answers": 4,
+        "basis": "One fixed answer is right on 1 scene in 4: where the marker is and which pad is clear, four scenes to a layout. Counted over the mission's scenes, which hold each answer equally often. Not flown.",
+        "program_modes": "Not worked out. Practice scenes are drawn apart from the scored scene, so practice gives no answer away, but no pilot has been run against the program modes since that change."
+      },
+      "results": "runs/warmstart_2026-11-17/RESULTS.md"
+    }
+  ],
+  "roles": {
+    "seeing": "Something is hidden and only the camera shows it. A pilot that takes the looks the grader asks for and ignores what they show passes at the guess rate.",
+    "control": "One fixed answer is always right. The looks are still graded, but what the frames show never changes the answer. It tests flying the answer, and belongs beside its family's other variants.",
+    "flight_goal": "Nothing is hidden. A program flies to a target it is given."
+  }
+}

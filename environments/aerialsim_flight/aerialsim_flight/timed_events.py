@@ -226,12 +226,141 @@ class EventScheduler:
             raise
 
 
+def normalize_approach(raw):
+    """Validate an approach trigger: the first time the drone is within radius_m sideways
+    of one of the points and no more than below_m above the ground, spawn object at that
+    point, once. Used by the search mission; the x trigger above is unchanged."""
+    if not isinstance(raw, dict) or set(raw) != {"approach"}:
+        raise ValueError("approach schedule needs only approach")
+    spec = raw["approach"]
+    if not isinstance(spec, dict) or set(spec) != {"points", "radius_m", "below_m", "name_prefix", "object"}:
+        raise ValueError("approach needs points, radius_m, below_m, name_prefix and object")
+    radius, below = _number(spec["radius_m"], "radius_m"), _number(spec["below_m"], "below_m")
+    if not 0 < radius <= 20 or not 0 < below <= 20:
+        raise ValueError("approach radius and height must be between 0 and 20 metres")
+    prefix = spec["name_prefix"]
+    if not isinstance(prefix, str) or re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,40}", prefix) is None:
+        raise ValueError("approach name prefix must be a safe identifier")
+    points = spec["points"]
+    if not isinstance(points, (list, tuple)) or not 1 <= len(points) <= 8:
+        raise ValueError("approach needs between 1 and 8 points")
+    clean, labels = [], set()
+    for point in points:
+        if not isinstance(point, dict) or set(point) != {"label", "x", "y"}:
+            raise ValueError("approach point needs label, x and y")
+        label = point["label"]
+        if not isinstance(label, str) or re.fullmatch(r"[A-Za-z0-9]{1,8}", label) is None or label in labels:
+            raise ValueError("approach point labels must be short, safe and unique")
+        labels.add(label)
+        x, y = _number(point["x"], "x"), _number(point["y"], "y")
+        if not -30 <= x <= 40 or not -20 <= y <= 20:
+            raise ValueError("approach point is outside the park")
+        clean.append({"label": label, "x": x, "y": y})
+    obj = spec["object"]
+    fields = {"asset", "sx", "sy", "sz"}
+    if not isinstance(obj, dict) or not fields <= set(obj) or set(obj) - fields - {"colour"}:
+        raise ValueError("approach object has missing or unknown fields")
+    if obj["asset"] not in ("Cube", "Cylinder"):
+        raise ValueError("approach asset must be Cube or Cylinder")
+    obj = dict(obj)
+    for axis in ("sx", "sy", "sz"):
+        obj[axis] = _number(obj[axis], axis)
+        if not 0 < obj[axis] <= 30:
+            raise ValueError("approach object scale must be positive and at most 30 metres")
+    if "colour" in obj:
+        colour = obj["colour"]
+        if (
+            not isinstance(colour, (list, tuple))
+            or len(colour) != 3
+            or any(type(c) is not int or not 0 <= c <= 255 for c in colour)
+        ):
+            raise ValueError("colour must contain three integer RGB channels")
+        obj["colour"] = list(colour)
+    return {"approach": {"points": clean, "radius_m": radius, "below_m": below, "name_prefix": prefix, "object": obj}}
+
+
+def approach_hit(spec, x, y, z, rest_z):
+    """The first point the drone at (x, y, z) is close enough to and low enough over, or None."""
+    if rest_z - z > spec["below_m"]:
+        return None
+    for point in spec["points"]:
+        if math.hypot(x - point["x"], y - point["y"]) <= spec["radius_m"]:
+            return point
+    return None
+
+
+class ApproachScheduler:
+    """Fires the approach event at most once. apply_event returns the post-RPC sim time."""
+
+    def __init__(self, schedule, rest_z, apply_event):
+        self.schedule = normalize_approach(schedule)
+        self.rest_z = _number(rest_z, "rest_z")
+        self.apply_event = apply_event
+        self.log = {
+            "version": 1,
+            "kind": "approach",
+            "schedule": self.schedule,
+            "rest_z": self.rest_z,
+            "started_sim_ns": None,
+            "last_sim_ns": None,
+            "status": "running",
+            "fired": None,
+            "error": None,
+        }
+
+    def fail(self, error):
+        self.log["status"] = "error"
+        self.log["error"] = str(error)[:2000]
+
+    def tick(self, sim_ns, x, y, z):
+        if self.log["status"] in ("error", "stopped"):
+            raise RuntimeError("approach scheduler is no longer running")
+        try:
+            sim_ns = _sim_ns(sim_ns)
+            x, y, z = _number(x, "x"), _number(y, "y"), _number(z, "z")
+            previous = self.log["last_sim_ns"]
+            if previous is not None and sim_ns < previous:
+                raise RuntimeError("simulator clock moved backwards")
+            if self.log["started_sim_ns"] is None:
+                self.log["started_sim_ns"] = sim_ns
+            self.log["last_sim_ns"] = sim_ns
+            if self.log["fired"] is not None:
+                return
+            spec = self.schedule["approach"]
+            point = approach_hit(spec, x, y, z, self.rest_z)
+            if point is None:
+                return
+            obj = dict(spec["object"], x=point["x"], y=point["y"])
+            event = {"op": "spawn", "name": spec["name_prefix"] + point["label"], "object": obj}
+            fired = {
+                "label": point["label"],
+                "name": event["name"],
+                "seen_sim_ns": sim_ns,
+                "x": x,
+                "y": y,
+                "z": z,
+                "fired_sim_ns": None,
+            }
+            self.log["fired"] = fired
+            fired_ns = _sim_ns(self.apply_event(event))
+            if fired_ns < sim_ns:
+                raise RuntimeError("simulator clock moved backwards during event")
+            if (fired_ns - sim_ns) / 1e9 > EVENT_TIMING_TOLERANCE_S:
+                raise RuntimeError("approach event RPC exceeded simulator-time lateness tolerance")
+            fired["fired_sim_ns"] = fired_ns
+            self.log["last_sim_ns"] = fired_ns
+        except Exception as exc:
+            self.fail(exc)
+            raise
+
+
 def _atomic_json(path, value):
     encoded = json.dumps(value, allow_nan=False).encode()
     if len(encoded) > MAX_EVENT_BYTES:
         raise ValueError("event evidence exceeded its size limit")
     temporary = path + ".tmp"
-    with open(temporary, "wb") as out:
+    # Root only: the log holds when and where the hidden events happen.
+    with os.fdopen(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as out:
         out.write(encoded)
     os.replace(temporary, path)
 
@@ -252,23 +381,54 @@ def _solid_png(path, rgb):
         out.write(png)
 
 
-def apply_sim_event(client, airsim, event, rest_z):
+def _texture_folder():
+    """The folder scene textures are written in. A texture's name and colour say what is
+    hidden in the scene, so only root and the simulator's user can enter it, and each
+    texture is deleted once the simulator has it. A folder someone else made is refused."""
+    import grp
+    import os
+    import stat
+
+    folder = "/tmp/aerialsim_textures"
+    if not os.path.lexists(folder):
+        os.mkdir(folder, 0o750)
+        os.chown(folder, 0, grp.getgrnam("airsim_user").gr_gid)
+        os.chmod(folder, 0o750)
+    found = os.lstat(folder)
+    if not stat.S_ISDIR(found.st_mode) or found.st_uid != 0 or found.st_mode & 0o007:
+        raise RuntimeError("the texture folder is open to other users")
+    return folder
+
+
+def apply_sim_event(client, airsim, event, rest_z, origin=(0.0, 0.0)):
+    """Make one scene change. origin is where the mission's (0, 0) sits in the simulator:
+    the event gives the object's place in the mission's coordinates."""
     name = event["name"]
     if event["op"] == "destroy":
         if not client.simDestroyObject(name):
             raise RuntimeError("could not destroy " + name)
     else:
         obj = event["object"]
-        pose = airsim.Pose(airsim.Vector3r(obj["x"], obj["y"], rest_z - obj["sz"] / 2), airsim.Quaternionr(0, 0, 0, 1))
+        pose = airsim.Pose(
+            airsim.Vector3r(obj["x"] + origin[0], obj["y"] + origin[1], rest_z - obj["sz"] / 2),
+            airsim.Quaternionr(0, 0, 0, 1),
+        )
         spawned = client.simSpawnObject(
             name, obj["asset"], pose, airsim.Vector3r(obj["sx"], obj["sy"], obj["sz"]), False
         )
         if spawned != name:
             raise RuntimeError("could not spawn exact event object " + name)
         if obj.get("colour") is not None:
-            texture = "/tmp/flight_event_" + name + ".png"
+            import os
+
+            texture = _texture_folder() + "/flight_event_" + name + ".png"
             _solid_png(texture, obj["colour"])
-            if not client.simSetObjectMaterialFromTexture(name, texture):
+            try:
+                coloured = client.simSetObjectMaterialFromTexture(name, texture)
+            finally:
+                if os.path.exists(texture):
+                    os.remove(texture)
+            if not coloured:
                 raise RuntimeError("could not colour " + name)
     return int(client.getMultirotorState().timestamp)
 
@@ -320,18 +480,37 @@ def _worker_main():
         if len(payload) > MAX_EVENT_BYTES:
             raise ValueError("event configuration exceeded its size limit")
         config = json.loads(payload)
-        if not isinstance(config, dict) or set(config) != {"schedule", "rest_z"}:
+        if not isinstance(config, dict) or not {"schedule", "rest_z"} <= set(config) <= {
+            "schedule",
+            "rest_z",
+            "origin",
+        }:
             raise ValueError("event configuration needs schedule and rest_z")
+        # A mission flown at a site: origin is where its (0, 0) sits in the simulator.
+        # The schedule, the trigger and the log all stay in the mission's coordinates.
+        # Only the drone's position read here and the object placed there are moved.
+        origin = config.get("origin", [0.0, 0.0])
+        if not isinstance(origin, list) or len(origin) != 2:
+            raise ValueError("event origin must be two numbers")
+        origin = [_number(v, "origin") for v in origin]
         client = airsim.MultirotorClient(timeout_value=5)
         client.confirmConnection()
-        scheduler = EventScheduler(
-            config["schedule"], config["rest_z"], lambda event: apply_sim_event(client, airsim, event, config["rest_z"])
-        )
+        apply = lambda event: apply_sim_event(client, airsim, event, config["rest_z"], origin)  # noqa: E731
+        approach = isinstance(config["schedule"], dict) and "approach" in config["schedule"]
+        if approach:
+            scheduler = ApproachScheduler(config["schedule"], config["rest_z"], apply)
+        else:
+            scheduler = EventScheduler(config["schedule"], config["rest_z"], apply)
         ready = False
         while running:
             state = client.getMultirotorState()
             position = state.kinematics_estimated.position
-            scheduler.tick(int(state.timestamp), position.x_val, position.z_val)
+            if approach:
+                scheduler.tick(
+                    int(state.timestamp), position.x_val - origin[0], position.y_val - origin[1], position.z_val
+                )
+            else:
+                scheduler.tick(int(state.timestamp), position.x_val - origin[0], position.z_val)
             # Commit the event record before acknowledging its timestamp. A frame
             # therefore cannot observe a changed scene without persistent evidence.
             _atomic_json(EVENT_LOG_PATH, scheduler.log)
@@ -439,6 +618,69 @@ def validate_event_log(schedule, log, recording):
     return result
 
 
+def validate_approach_log(schedule, log, recording):
+    """Check an approach event against the recording. Returns approach_event 1.0 when the
+    log is clean and agrees with where the recording shows the drone, whether or not the
+    event fired, plus approach_fired and the label of the pad that was blocked.
+
+    The worker samples at about 50 Hz and the recorder at 10 Hz, so agreement allows
+    EVENT_TIMING_TOLERANCE_S of simulator time and the distance the drone covers in it."""
+    result = {"approach_event": 0.0, "approach_fired": 0.0, "label": None}
+    try:
+        expected = normalize_approach(schedule)
+        spec = expected["approach"]
+        if not isinstance(log, dict) or log.get("version") != 1 or log.get("kind") != "approach":
+            return result
+        if log.get("error") or log.get("status") != "stopped":
+            return result
+        if normalize_approach(log.get("schedule")) != expected:
+            return result
+        rest = _number(log["rest_z"], "rest_z")
+        if not isinstance(recording, list) or len(recording) < 2:
+            return result
+        times = [_number(row["sim_t"], "recording simulator time") for row in recording]
+        if any(b < a for a, b in zip(times, times[1:])):
+            return result
+        tolerance = EVENT_TIMING_TOLERANCE_S
+        slack = 2.0  # metres covered in the tolerance at the fastest leg speed, rounded up
+        loose = dict(spec, radius_m=spec["radius_m"] - slack, below_m=spec["below_m"] - slack)
+        fired = log.get("fired")
+        if fired is None:
+            # Never fired: the recording must never have been clearly inside the trigger.
+            if any(approach_hit(loose, row["x"], row["y"], row["z"], rest) for row in recording):
+                return result
+            result["approach_event"] = 1.0
+            return result
+        point = next((p for p in spec["points"] if p["label"] == fired.get("label")), None)
+        if point is None or fired.get("name") != spec["name_prefix"] + point["label"]:
+            return result
+        seen, done = _sim_ns(fired["seen_sim_ns"]), _sim_ns(fired["fired_sim_ns"])
+        if not seen <= done or (done - seen) / 1e9 > tolerance:
+            return result
+        # Where the worker says the drone was must itself be inside this point's trigger.
+        if approach_hit(dict(spec, points=[point]), fired["x"], fired["y"], fired["z"], rest) is None:
+            return result
+        seen_s = seen / 1e9
+        if not times[0] - tolerance <= seen_s <= times[-1] + tolerance:
+            return result
+        near = min(recording, key=lambda row: abs(row["sim_t"] - seen_s))
+        if abs(near["sim_t"] - seen_s) > tolerance:
+            return result
+        if math.dist((near["x"], near["y"], near["z"]), (fired["x"], fired["y"], fired["z"])) > slack:
+            return result
+        # And it must be the first time: nothing clearly inside any trigger before then.
+        if any(
+            approach_hit(loose, row["x"], row["y"], row["z"], rest)
+            for row in recording
+            if row["sim_t"] < seen_s - tolerance
+        ):
+            return result
+        result.update(approach_event=1.0, approach_fired=1.0, label=point["label"])
+    except (KeyError, TypeError, ValueError, OverflowError):
+        pass
+    return result
+
+
 _RUNTIME_NAMES = (
     "EVENT_CONFIG_PATH",
     "EVENT_LOG_PATH",
@@ -463,8 +705,12 @@ EVENT_SOURCE += (
             _sim_ns,
             normalize_schedule,
             EventScheduler,
+            normalize_approach,
+            approach_hit,
+            ApproachScheduler,
             _atomic_json,
             _solid_png,
+            _texture_folder,
             apply_sim_event,
             _worker_main,
         )
@@ -474,6 +720,10 @@ EVENT_SOURCE += (
 EVENT_SYNC_SOURCE = inspect.getsource(sync_events)
 
 START_EVENTS = f"""set -e
+# The schedule is hidden from the program: root only.
+chmod 600 {EVENT_CONFIG_PATH}
+: > /tmp/flight_events_worker.log
+chmod 600 /tmp/flight_events_worker.log
 rm -f {EVENT_LOG_PATH} {EVENT_READY_PATH} {EVENT_HEARTBEAT_PATH} {EVENT_ERROR_PATH}
 nohup /usr/bin/python3 -u /tmp/flight_events.py > /tmp/flight_events_worker.log 2>&1 &
 event_pid=$!

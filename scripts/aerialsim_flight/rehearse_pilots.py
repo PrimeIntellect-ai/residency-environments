@@ -22,6 +22,8 @@ VARIANT_COUNTS = {
     "patrol_inspection": 2,
     "go_around": 2,
     "compound": 4,
+    "approach_check": 9,
+    "patrol_route": 5,
 }
 
 
@@ -51,7 +53,7 @@ def eval_command(
     split: str = "development",
 ) -> list[str]:
     return [
-        str(Path(sys.executable).with_name("eval")),
+        str(Path(sys.executable).with_name("vf-run")),
         "aerialsim-visual",
         "-n",
         str(count),
@@ -59,7 +61,6 @@ def eval_command(
         "1",
         "-c",
         "1",
-        "--no-push",
         "--output-dir",
         str(output),
         "--run.dir",

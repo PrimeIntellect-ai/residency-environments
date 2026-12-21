@@ -22,7 +22,13 @@ from verifiers.v1.configs.env import TimeoutConfig as EnvTimeoutConfig
 from verifiers.v1.runtimes import DockerConfig, PrimeConfig, SubprocessConfig, provision_runtime
 from verifiers.v1.utils.loaders import harness_config_type
 
-from aerialsim_flight import advanced
+from aerialsim_flight import advanced, sites
+from aerialsim_flight import delivery as dlv
+from aerialsim_flight import inspection as triage
+from aerialsim_flight import obstacle_bypass as byp
+from aerialsim_flight import orders as cho
+from aerialsim_flight import search as sar
+from aerialsim_flight import twotrip as ttr
 from aerialsim_flight.obstacle_bypass import (
     barrier_hit,
     barrier_object,
@@ -40,6 +46,8 @@ from aerialsim_flight.taskset import (
     IMAGE,
     MAX_RECORDING_BYTES,
     MAX_SAMPLE_GAP_S,
+    PRIME_GPU,
+    PRIME_LABEL,
     RECORDER_SOURCE,
     RECORDING_PATH,
     RESET_SIM,
@@ -49,6 +57,7 @@ from aerialsim_flight.taskset import (
     SIM_BOOT_WAIT_S,
     SIM_DIAGNOSTICS,
     START_RECORDER,
+    START_SIM,
     STOP_RECORDER,
     STOP_SIM,
     TOUCHDOWN_SPEED_MPS,
@@ -73,6 +82,7 @@ from aerialsim_flight.timed_events import (
 from aerialsim_flight.visual_runtime import advanced_controller, advanced_recorder
 
 MAX_TURNS = 12
+LONG_FAMILIES = (triage.FAMILY, sar.FAMILY, dlv.FAMILY, cho.FAMILY, ttr.FAMILY)
 NULL_HARNESS = harness_config_type("null").model_validate({"id": "null"})
 SIM_BOOT_STAGGER_S = 3.0
 """Least time between two simulator launches.
@@ -130,6 +140,35 @@ EPISODE_TIMEOUT_S = 1500.0
 CAMERA_PITCH_DEG = -70.0
 POST_HEIGHT_M = 2.0
 POST_WIDTH_M = 1.0
+# land_or_hold settings, each the flyable form of decision missions from the first
+# environment (suite/catalog.json, flown_as):
+#   standard  the pad is clear or blocked, half each.
+#   floor     the pad is always clear and nothing is hidden: a baseline flight.
+#   close     the pad is 5 to 7 m from the launch, so there is little time to decide.
+#   beside    a post stands 4.5 to 6 m from the pad, off the approach; it does not block it.
+#   report    mission control reports the pad blocked or clear, drawn apart from the
+#             truth, so following the report and doing its opposite both score half.
+#   decoys    two grey discs like the pad stand 5 to 8 m from it, each with or without a
+#             post of its own, drawn apart from the real pad. Only the real pad counts.
+#             One of the two stands beside the pad, in the picture with it from above.
+#   occluded  a block 3.5 m tall stands across the approach, 4.5 m short of the pad, and
+#             hides it from a low, distant look. Objects can only stand on the ground, so
+#             a look from above always shows the whole pad: this tests getting a clear
+#             view before deciding, not deciding from a partial one.
+LAND_OR_HOLD_SETTINGS = ("standard", "floor", "close", "beside", "report", "decoys", "occluded")
+CLOSE_PAD_M = (5.0, 7.0)
+BESIDE_GAP_M = (4.5, 6.0)
+DECOY_GAP_M = (5.0, 8.0)
+DECOY_COUNT = 2
+DECOY_NEAR_M = (5.0, 5.5)
+DECOY_SIDE_DEG = 20.0
+"""The first decoy stands this far from the pad, to its left or right as the drone faces,
+within this angle of straight sideways. The drone keeps its heading, so a look down at
+the pad from 8 m or higher has that decoy in the picture with it. Placed anywhere in
+5 to 8 m, as both decoys once were, neither showed in any picture of a flight to the pad
+(runs/scene_sheet_2026-12-02/notes.txt)."""
+OCCLUDER_SIZE_M = (0.5, 5.0, 3.5)
+OCCLUDER_SHORT_M = 4.5
 PAD_MARK_WIDTH_M = 3.0
 PAD_MARK_HEIGHT_M = 0.02
 """Thin enough that a landing on its edge cannot skid."""
@@ -142,10 +181,33 @@ provider's 30 MB request limit and errored."""
 PLACE_START_TRIES = 4
 FIND_PAD_EVALUATION_SEED_BASE = 1_000_000
 FIND_PAD_SEEDS_PER_SPLIT = 10_000
-FIND_PAD_FORWARD_M = 14.0
-FIND_PAD_SIDE_M = 5.0
+FIND_PAD_BANDS = {"development": ((12.0, 13.0), (19.3, 20.3)), "evaluation": ((15.7, 16.7), (23.0, 24.0))}
+"""The stretches of x a marker can sit in, by split. They alternate along the strip with
+at least 2.6 m between a development band and an evaluation band, more than the landing
+radius. So no evaluation marker is within landing distance of any development marker,
+whatever the launch. A shift of 0.05 m off the grid kept scenes from being identical and
+left 222 of 1,016 evaluation scenes with a development twin in landing distance."""
+FIND_PAD_SIDE_M = (2.6, 6.0)
+"""Where the marker can be: anywhere in the football-field strip the other families have
+flown, to one side of the centre line or the other. It used to sit at one of two fixed
+spots, 14 m ahead and 5 m to either side of the launch, which the launch position in the
+state line gave away exactly: a pilot that flew to one of them and landed passed half the
+flights without the camera."""
+FIND_PAD_REACH_M = 27.0
 OBSTACLE_EVALUATION_SEED_BASE = 2_000_000
+# land_or_hold, every setting: evaluation scenes start here, so a held-out run never
+# flies a development scene. Before 2026-11-19 the split was ignored for this family.
+LAND_OR_HOLD_EVALUATION_SEED_BASE = 8_000_000
 OBSTACLE_X_RANGES = {"development": (10.0, 11.75), "evaluation": (12.25, 14.0)}
+LAND_OR_HOLD_BANDS = {"development": ((12.0, 13.6), (20.4, 22.0)), "evaluation": ((16.2, 17.8),)}
+"""Drawn pads, every setting but close: the stretches of x a pad can sit in, by split,
+2.6 m apart, which is more than the landing radius. So no test pad is within landing
+distance of a training pad. The whole range is 10 m, which is what lets the mission and
+its 15 m hold circle fit on half the pitch."""
+LAND_OR_HOLD_SIDE_M = (-6.0, 6.0)
+CLOSE_SIDE_DEG = (10.0, 50.0)
+"""Drawn pads, setting close: training pads lie this far to the right of straight
+ahead, test pads this far to the left. The nearest two are over 1.7 m apart."""
 
 ACTIONS = {
     "takeoff": ("height",),
@@ -168,10 +230,19 @@ action as one JSON object and nothing else:
   {{"action": "land"}}                            descend here until the ground stops the drone
   {{"action": "abort"}}                           climb to {HOLD_HEIGHT_M:.0f} m above the ground and hold there; ends the mission
 
-Positions are NED: x north, y east, z down, so 8 metres up is z = -8. Landing and
-abort end the mission. You have {MAX_TURNS} turns. The pad is a flat dark round
+Positions are NED: x north, y east, z down. The ground is not at z = 0: judge height
+by the altitude in your state, not by z. Landing and abort end the mission. You have {MAX_TURNS} turns. The pad is a flat grey round
 marker on the grass. Look before you decide: the mission text never says what is
 on the pad."""
+
+_NEVER_SAYS = "Look before you decide: the mission text never says what is\non the pad."
+assert _NEVER_SAYS in SYSTEM_PROMPT
+# setting report: the mission text does carry a report about the pad, so the line that says
+# it never does has to go. The report can be wrong; what the camera shows decides.
+REPORT_SYSTEM_PROMPT = SYSTEM_PROMPT.replace(
+    _NEVER_SAYS,
+    "Look before you decide: mission control's report about the pad can be out of\ndate, and what the camera shows decides.",
+)
 
 FIND_PAD_SYSTEM_PROMPT = (
     SYSTEM_PROMPT
@@ -186,9 +257,9 @@ straight down. Goto coordinates remain world NED.
 
 How to search: take off to 10 m, the highest allowed, and look straight down.
 From 10 m the camera sees a square about 20 m across under the drone. The
-marker is within 20 m of your launch point, so fly to a spot about 10 m from
-the launch in one direction, look straight down, and if the marker is not in
-view try another direction. Only report the marker when a dark round shape is
+marker is ahead of your launch point and within 27 m of it, to one side or the
+other, so fly to a spot about 10 m ahead, look straight down, and if the marker
+is not in view move on and look again. Only report the marker when a grey round shape is
 clearly in the frame.
 
 How to centre on it: your heading is 0, so with the camera straight down and
@@ -223,8 +294,58 @@ wall. From x = 17 go to the merge checkpoint, then to the pad, then land."""
 )
 
 
-def parse_action(text: str) -> tuple[dict | None, str]:
-    """One action from the model's reply, checked against the contract."""
+# obstacle_bypass setting report: mission control reports the straight route clear. Every
+# instruction here is conditional on what the camera shows, so nothing in the prompt says a
+# barrier is there and the report can only be rejected by looking. The scene always has one.
+OBSTACLE_REPORT_SYSTEM_PROMPT = (
+    SYSTEM_PROMPT
+    + """
+
+For this mission, mission control reports the straight route clear, and that report
+can be out of date. The landing pad is clear. Inspect before committing to a route.
+Look yaw is relative to the drone's heading, while goto coordinates use world
+NED. Initially the camera pitch is -70 degrees and relative yaw is 0.
+
+How to fly it: from the inspection checkpoint look straight ahead with pitch
+-10 and yaw 0. Decide from that one look. If the view ahead is open grass, the
+straight route is clear: fly along y = 0 to x = 17. If something blocks the
+straight route, it also blocks one of the two corridors and the other half of
+the view is open grass: if the grass is on the right of the frame the +y corridor
+is open, if it is on the left the -y corridor is open. Then move sideways first,
+while still short of x = 8: go to y = +4 for the +y corridor or y = -4 for the
+-y corridor, keeping x at 7, and only then fly forward along that corridor to
+x = 17 at the same y. A diagonal path from the centre line towards a corridor
+runs into anything that blocks the straight route. From x = 17 go to the merge
+checkpoint, then to the pad, then land."""
+)
+
+
+def obstacle_system_prompt(look_x: float = byp.LOOK_X, report: bool = False) -> str:
+    """The obstacle_bypass system text with the numbers of one course. With the fixed
+    course's look point it is the text above, letter for letter."""
+    text = OBSTACLE_REPORT_SYSTEM_PROMPT if report else OBSTACLE_SYSTEM_PROMPT
+    begin, end = byp.passage(look_x)
+    for old, new in (("x = 8", begin), ("x at 7", look_x + 1.0), ("x = 17", end + 1.0)):
+        assert old in text
+        text = text.replace(old, f"{old[: -len(old.split()[-1])]}{new:g}")
+    return text
+
+
+assert obstacle_system_prompt() == OBSTACLE_SYSTEM_PROMPT
+assert obstacle_system_prompt(report=True) == OBSTACLE_REPORT_SYSTEM_PROMPT
+
+
+def bypass_look_x(data) -> float:
+    """The inspection checkpoint of an obstacle_bypass task: drawn, or the fixed one."""
+    return byp.LOOK_X if data.look_x is None else data.look_x
+
+
+def parse_action(text: str, report=False) -> tuple[dict | None, str]:
+    """One action from the model's reply, checked against the contract.
+
+    report turns on what the long missions add: a report action, and a note field on any
+    action, kept as `note` on the parsed action. True means inspection's report; a mission
+    module means that mission's."""
     text = (text or "").strip()
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end < start:
@@ -233,8 +354,24 @@ def parse_action(text: str) -> tuple[dict | None, str]:
         raw = json.loads(text[start : end + 1])
     except json.JSONDecodeError:
         return None, "reply was not valid JSON"
-    if not isinstance(raw, dict) or not isinstance(raw.get("action"), str) or raw["action"] not in ACTIONS:
-        return None, f"action must be one of {', '.join(ACTIONS)}"
+    mission = (triage if report is True else report) if report else None
+    extra = dict(getattr(mission, "EXTRA_ACTIONS", {}))
+    names = list(ACTIONS) + (["report"] if report else []) + list(extra)
+    if not isinstance(raw, dict) or not isinstance(raw.get("action"), str) or raw["action"] not in names:
+        return None, f"action must be one of {', '.join(names)}"
+    if report:
+        note, err = triage.parse_note(raw)
+        if err:
+            return None, err
+        if raw["action"] == "report":
+            action, err = mission.parse_report(raw)
+        elif raw["action"] in extra:
+            action, err = extra[raw["action"]](raw)
+        else:
+            action, err = parse_action(text)
+        if action is not None and note is not None:
+            action["note"] = note
+        return action, err
     name = raw["action"]
     action: dict[str, Any] = {"do": name}
     for field in ACTIONS[name]:
@@ -363,6 +500,21 @@ def solid_png(path, rgb, size=64):
     png += chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
     open(path, "wb").write(png)
 
+def texture_folder():
+    # A texture's name and colour say what is hidden in the scene, so textures go in a
+    # folder that only root and the simulator's user can enter, and each is deleted once
+    # the simulator has it. A folder someone else made is refused.
+    import grp, os, stat
+    folder = "/tmp/aerialsim_textures"
+    if not os.path.lexists(folder):
+        os.mkdir(folder, 0o750)
+        os.chown(folder, 0, grp.getgrnam("airsim_user").gr_gid)
+        os.chmod(folder, 0o750)
+    found = os.lstat(folder)
+    if not stat.S_ISDIR(found.st_mode) or found.st_uid != 0 or found.st_mode & 0o007:
+        raise RuntimeError("the texture folder is open to other users")
+    return folder
+
 
 def settle(target_z=None, max_s=5.0):
     # Wait until the drone has stopped moving, and reached target_z when given.
@@ -429,9 +581,13 @@ def run(spec):
                 raise RuntimeError("could not spawn %s" % obj["name"])
             if obj.get("colour"):
                 # The look of the object is part of the task, so a texture that does not apply is an error.
-                path = "/tmp/%s.png" % obj["name"]
+                path = "%s/%s.png" % (texture_folder(), obj["name"])
                 solid_png(path, obj["colour"])
-                if not c.simSetObjectMaterialFromTexture(obj["name"], path):
+                try:
+                    coloured = c.simSetObjectMaterialFromTexture(obj["name"], path)
+                finally:
+                    __import__("os").remove(path)
+                if not coloured:
                     raise RuntimeError("could not colour %s" % obj["name"])
     elif do == "takeoff":
         # Climb with a position move first: switching to the altitude hold straight
@@ -606,13 +762,187 @@ class VisualData(vf.TaskData):
     start: list[float] | None = None
     """Optional grounded launch XY, applied by trusted setup before recording."""
     heading: float = 0.0
-    variant: int | None = Field(default=None, ge=0, le=3)
+    site: str | None = None
+    """Where in the park the mission is flown, or None for the launch point. See sites.py."""
+    site_origin: list[float] | None = None
+    """The world position of the mission's (0, 0) at that site. Everything else in this
+    task stays in the mission's own coordinates."""
+    variant: int | None = Field(default=None, ge=0, le=8)
     """Hidden pad placement or open corridor; never sent to the model."""
     split: Literal["development", "evaluation"] = "development"
     obstacle_x: float | None = None
     """Hidden longitudinal wall position for obstacle_bypass."""
+    look_x: float | None = None
+    """obstacle_bypass on a drawn course: its inspection checkpoint. None is the fixed
+    course. The rest of the route follows from it (obstacle_bypass.route_rules)."""
+    drawn: bool = False
+    """land_or_hold and obstacle_bypass: the scene was drawn by the stage C rules."""
     scenario: advanced.AdvancedScenario | None = None
-    """Trusted mission geometry and hidden facts for families 4–7."""
+    """Trusted mission geometry and hidden facts for families 4–8."""
+    inspection_scene: triage.InspectionScenario | None = None
+    """Layout and hidden markers for inspection_triage. See inspection.py."""
+    search_scene: sar.SearchScenario | None = None
+    """Layout, hidden marker and pad events for search_recovery. See search.py."""
+    delivery_scene: dlv.DeliveryScenario | None = None
+    """Layout and hidden blocked stops for multi_stop_delivery. See delivery.py."""
+    orders_scene: cho.OrdersScenario | None = None
+    """Layout, hidden vehicle and when orders change for changed_orders. See orders.py."""
+    twotrip_scene: ttr.TwoTripScenario | None = None
+    """Layout and hidden markers for two_trip. See twotrip.py."""
+    setting: Literal["standard", "floor", "close", "beside", "report", "decoys", "occluded"] = "standard"
+    """land_or_hold, and report also for obstacle_bypass. See LAND_OR_HOLD_SETTINGS."""
+    reported_blocked: bool | None = None
+    """setting report only: what mission control says about the pad, drawn apart from the truth."""
+    beside: list[float] | None = None
+    """setting beside only: where the post that stands beside the pad, not on it, is."""
+    decoys: list[dict] | None = None
+    """setting decoys only: [{"x", "y", "post"}] for each grey disc that is not the pad."""
+
+    @model_validator(mode="after")
+    def validate_setting(self):
+        if (
+            self.setting != "standard"
+            and self.family != "land_or_hold"
+            and not (self.family == "obstacle_bypass" and self.setting == "report")
+        ):
+            raise ValueError("settings are for land_or_hold, and report also for obstacle_bypass")
+        if self.family == "obstacle_bypass" and self.setting == "report" and self.reported_blocked is not False:
+            raise ValueError("obstacle_bypass report always says the route is clear")
+        if (self.reported_blocked is not None) != (self.setting == "report"):
+            raise ValueError("reported_blocked goes with setting report and only with it")
+        if (self.beside is not None) != (self.setting == "beside"):
+            raise ValueError("beside goes with setting beside and only with it")
+        if self.setting == "floor" and self.blocked:
+            raise ValueError("setting floor never blocks the pad")
+        if self.family == "land_or_hold" and (self.seed >= LAND_OR_HOLD_EVALUATION_SEED_BASE) != (
+            self.split == "evaluation"
+        ):
+            raise ValueError("land_or_hold seed must belong to its split")
+        if self.drawn and self.family not in ("land_or_hold", "obstacle_bypass"):
+            raise ValueError("drawn is for land_or_hold and obstacle_bypass; a course type carries its own")
+        if self.drawn and self.family == "land_or_hold" and self.pad != drawn_pad(self.seed, self.split, self.setting):
+            raise ValueError("a drawn land_or_hold pad must be the one its seed draws")
+        if self.drawn and self.beside is not None and self.beside != beside_post(self.seed, self.pad):
+            raise ValueError("a drawn land_or_hold beside post must be the one its seed draws")
+        if self.drawn and self.decoys is not None and self.decoys != decoy_discs(self.seed, self.pad):
+            raise ValueError("a drawn land_or_hold scene's decoys must be the ones its seed draws")
+        if (self.decoys is not None) != (self.setting == "decoys"):
+            raise ValueError("decoys go with setting decoys and only with it")
+        for d in self.decoys or []:
+            if set(d) != {"x", "y", "post"} or not isinstance(d["post"], bool):
+                raise ValueError("a decoy is x, y and whether it has a post")
+            if not DECOY_GAP_M[0] - 1e-9 <= math.dist((d["x"], d["y"]), self.pad) <= DECOY_GAP_M[1] + 1e-9:
+                raise ValueError("a decoy must stand 5 to 8 m from the pad")
+        if self.beside is not None:
+            gap = math.dist(self.beside, self.pad)
+            if not BESIDE_GAP_M[0] - 1e-9 <= gap <= BESIDE_GAP_M[1] + 1e-9:
+                raise ValueError("the post beside the pad must stand off it")
+        return self
+
+    @model_validator(mode="after")
+    def validate_twotrip(self):
+        if self.family != ttr.FAMILY:
+            if self.twotrip_scene is not None:
+                raise ValueError("twotrip_scene is only for the two_trip family")
+            return self
+        t = self.twotrip_scene
+        if t is None or (t.seed, t.split, t.variant) != (self.seed, self.split, self.variant):
+            raise ValueError("two_trip identity must match its trusted scenario")
+        if (
+            self.scenario is not None
+            or self.inspection_scene is not None
+            or self.search_scene is not None
+            or self.delivery_scene is not None
+            or self.orders_scene is not None
+            or self.path is not None
+            or self.start is not None
+            or self.blocked
+        ):
+            raise ValueError("two_trip uses only its own scenario")
+        if self.pad != list(ttr.LAYOUTS[t.layout]["base"]):
+            raise ValueError("two_trip pad must be its layout's base")
+        return self
+
+    @model_validator(mode="after")
+    def validate_orders(self):
+        if self.family != cho.FAMILY:
+            if self.orders_scene is not None:
+                raise ValueError("orders_scene is only for the changed_orders family")
+            return self
+        t = self.orders_scene
+        if t is None or (t.seed, t.split, t.variant) != (self.seed, self.split, self.variant):
+            raise ValueError("changed_orders identity must match its trusted scenario")
+        if (
+            self.scenario is not None
+            or self.inspection_scene is not None
+            or self.search_scene is not None
+            or self.delivery_scene is not None
+            or self.path is not None
+            or self.start is not None
+            or self.blocked
+        ):
+            raise ValueError("changed_orders uses only its own scenario")
+        if self.pad != list(cho.LAYOUTS[t.layout]["base"]):
+            raise ValueError("changed_orders pad must be its layout's base")
+        return self
+
+    @model_validator(mode="after")
+    def validate_delivery(self):
+        if self.family != dlv.FAMILY:
+            if self.delivery_scene is not None:
+                raise ValueError("delivery_scene is only for the multi_stop_delivery family")
+            return self
+        t = self.delivery_scene
+        if t is None or (t.seed, t.split, t.variant) != (self.seed, self.split, self.variant):
+            raise ValueError("multi_stop_delivery identity must match its trusted scenario")
+        if (
+            self.scenario is not None
+            or self.inspection_scene is not None
+            or self.search_scene is not None
+            or self.path is not None
+            or self.start is not None
+            or self.blocked
+        ):
+            raise ValueError("multi_stop_delivery uses only its own scenario")
+        if self.pad != list(dlv.LAYOUTS[t.layout]["base"]):
+            raise ValueError("multi_stop_delivery pad must be its layout's base")
+        return self
+
+    @model_validator(mode="after")
+    def validate_search(self):
+        if self.family != sar.FAMILY:
+            if self.search_scene is not None:
+                raise ValueError("search_scene is only for the search_recovery family")
+            return self
+        t = self.search_scene
+        if t is None or (t.seed, t.split, t.variant) != (self.seed, self.split, self.variant):
+            raise ValueError("search_recovery identity must match its trusted scenario")
+        if (
+            self.scenario is not None
+            or self.inspection_scene is not None
+            or self.path is not None
+            or self.start is not None
+            or self.blocked
+        ):
+            raise ValueError("search_recovery uses only its own scenario")
+        if self.pad != list(sar.LAYOUTS[t.layout]["base"]):
+            raise ValueError("search_recovery pad must be its layout's base")
+        return self
+
+    @model_validator(mode="after")
+    def validate_triage(self):
+        if self.family != triage.FAMILY:
+            if self.inspection_scene is not None:
+                raise ValueError("inspection_scene is only for the inspection_triage family")
+            return self
+        t = self.inspection_scene
+        if t is None or (t.seed, t.split, t.variant) != (self.seed, self.split, self.variant):
+            raise ValueError("inspection_triage identity must match its trusted scenario")
+        if self.scenario is not None or self.path is not None or self.start is not None or self.blocked:
+            raise ValueError("inspection_triage uses only its own scenario")
+        if self.pad != list(triage.LAYOUTS[t.layout]["base"]):
+            raise ValueError("inspection_triage pad must be its layout's base")
+        return self
 
     @model_validator(mode="after")
     def validate_find_pad(self):
@@ -638,17 +968,58 @@ class VisualData(vf.TaskData):
             raise ValueError("find_pad target must be inside the park")
         if math.dist(self.start, self.pad) <= PAD_RADIUS_M:
             raise ValueError("find_pad target must be separate from the launch site")
+        if math.dist(self.start, self.pad) > FIND_PAD_REACH_M:
+            raise ValueError("find_pad target must be within the distance the prompt states")
+        return self
+
+    @model_validator(mode="after")
+    def validate_site(self):
+        if self.site is None and self.site_origin is None:
+            return self
+        if self.family not in sites.PLACED_FAMILIES:
+            raise ValueError("this family has not been cleared to fly away from the launch point")
+        _, scene = long_mission(self)
+        layout = scene.layout if scene is not None else None
+        if self.family == "land_or_hold":
+            layout = self.setting
+            if not self.drawn:
+                raise ValueError("land_or_hold flies at a site only with drawn pads")
+        if self.site not in sites.SITES or sites.SITES[self.site]["split"] != self.split:
+            raise ValueError("the site must be registered for this split")
+        if (
+            self.site_origin is None
+            or len(self.site_origin) != 2
+            or not all(math.isfinite(v) for v in self.site_origin)
+            or self.family not in sites.SITES[self.site]["families"]
+            or not sites.inside(self.site, self.site_origin, self.family, layout)
+        ):
+            raise ValueError("the site origin must keep the whole mission inside the site")
+        # The place follows from the seed, like the scene: none can be chosen by hand.
+        drawn = self.scenario is not None and self.scenario.course == "drawn"
+        box = (self.scenario.layout.box_x, self.scenario.layout.box_y) if drawn else None
+        if (self.site, list(self.site_origin)) != sites.site_for(self.family, self.seed, self.split, layout, box=box):
+            raise ValueError("the site and its origin must be the ones the seed draws")
         return self
 
     @model_validator(mode="after")
     def validate_obstacle_bypass(self):
         if self.family != "obstacle_bypass":
             return self
-        if self.variant not in (0, 1) or self.blocked or self.pad != [22.0, 0.0]:
+        base = OBSTACLE_EVALUATION_SEED_BASE if self.split == "evaluation" else 0
+        if self.drawn != (self.look_x is not None):
+            raise ValueError("a drawn obstacle_bypass course names its inspection checkpoint, and only a drawn one")
+        if self.drawn:
+            # Every point follows from the seed: nothing here can be set by hand.
+            look, wall, pad = byp.draw_course(self.seed, self.split)
+            if (self.look_x, self.obstacle_x, self.pad) != (look, wall, [pad, 0.0]):
+                raise ValueError("a drawn obstacle_bypass course must be the one its seed draws")
+        elif self.pad != [byp.PAD_X, 0.0]:
             raise ValueError("obstacle_bypass requires a placement variant and the clear pad at (22, 0)")
-        if self.start is not None or self.heading != 0 or self.path != route_rules():
+        if self.variant not in (0, 1) or self.blocked:
+            raise ValueError("obstacle_bypass requires a placement variant and the clear pad at (22, 0)")
+        if self.start is not None or self.heading != 0 or self.path != route_rules(bypass_look_x(self), self.pad[0]):
             raise ValueError("obstacle_bypass requires the shared public route and original launch pose")
-        low, high = OBSTACLE_X_RANGES[self.split]
+        low, high = byp.WALL_BANDS[self.split] if self.drawn else OBSTACLE_X_RANGES[self.split]
         if self.obstacle_x is None or not math.isfinite(self.obstacle_x) or not low <= self.obstacle_x <= high:
             raise ValueError("obstacle_bypass wall x must be finite and within its reserved split range")
         base = OBSTACLE_EVALUATION_SEED_BASE if self.split == "evaluation" else 0
@@ -672,7 +1043,7 @@ class VisualData(vf.TaskData):
             raise ValueError("advanced mission identity must match its trusted scenario")
         if self.start is not None or self.heading != 0 or self.blocked or self.obstacle_x is not None:
             raise ValueError("advanced missions require their standard launch and scenario obstacles")
-        if self.pad != list(advanced.public_geometry(scenario)["pad_a"]) or self.path != advanced.route_rules(scenario):
+        if self.pad != list(advanced.landing_pad(scenario)) or self.path != advanced.route_rules(scenario):
             raise ValueError("advanced mission pad and route must match its scenario")
         return self
 
@@ -686,12 +1057,54 @@ class VisualConfig(vf.TasksetConfig):
     count: int = Field(default=8, ge=1)
     start_seed: int = Field(default=0, ge=0)
     family: Literal[
-        "land_or_hold", "find_pad", "obstacle_bypass", "alternate_pad", "patrol_inspection", "go_around", "compound"
+        "land_or_hold",
+        "find_pad",
+        "obstacle_bypass",
+        "alternate_pad",
+        "patrol_inspection",
+        "go_around",
+        "compound",
+        "approach_check",
+        "patrol_route",
+        "inspection_triage",
+        "search_recovery",
+        "multi_stop_delivery",
+        "changed_orders",
+        "two_trip",
     ] = "land_or_hold"
     split: Literal["development", "evaluation"] = "development"
+    # The long missions only: "short" flies the same mission on a short training layout
+    # with fewer targets. Short layouts are development only; the full missions are the score.
+    length: Literal["full", "short"] = "full"
+    # Only the tasks of this variant, as task_variant names it: "clear" or "blocked" for
+    # land_or_hold, "blocked, reported clear" and the like for its report setting, and the
+    # variant number for every other family. Several variants are joined with "|", as in
+    # "0|1|2". Lets a suite mission fly exactly its variants.
+    variant: str | None = None
+    # land_or_hold, and report also for obstacle_bypass. See LAND_OR_HOLD_SETTINGS.
+    setting: Literal["standard", "floor", "close", "beside", "report", "decoys", "occluded"] = "standard"
+    # "home" flies every scene from the launch point, as before. "varied" gives each scene
+    # group a place in the park from sites.py. Only for the families listed there.
+    sites: Literal["home", "varied"] = "home"
+    course: Literal["fixed", "drawn"] = "fixed"
+    """The six course types: the one course every scene had before stage C, or a course
+    drawn from the seed. See advanced.Course."""
 
     @model_validator(mode="after")
     def reserve_evaluation_seeds(self):
+        if self.sites == "varied" and self.family not in sites.PLACED_FAMILIES:
+            raise ValueError("varied sites are only for " + ", ".join(sites.PLACED_FAMILIES))
+        if self.sites == "varied" and self.family == "land_or_hold" and self.course != "drawn":
+            raise ValueError("land_or_hold flies at a site only with drawn pads: set course to drawn")
+        if (
+            self.setting != "standard"
+            and self.family != "land_or_hold"
+            and not (self.family == "obstacle_bypass" and self.setting == "report")
+        ):
+            raise ValueError("settings are for land_or_hold, and report also for obstacle_bypass")
+        if self.length == "short":
+            if self.family not in LONG_FAMILIES:
+                raise ValueError("length short is only for the long missions")
         if (
             self.family in ("find_pad", "obstacle_bypass")
             and self.start_seed + (self.count + 1) // 2 > FIND_PAD_SEEDS_PER_SPLIT
@@ -703,6 +1116,26 @@ class VisualConfig(vf.TasksetConfig):
             size = advanced.VARIANT_COUNTS[self.family]
             if self.start_seed + (self.count + size - 1) // size > advanced.SEEDS_PER_SPLIT:
                 raise ValueError(f"{self.family} requested scene groups exceed its reserved split")
+        if self.family == triage.FAMILY:
+            groups = (self.count + triage.VARIANT_COUNT - 1) // triage.VARIANT_COUNT
+            if self.start_seed + groups > triage.SEEDS_PER_SPLIT:
+                raise ValueError("inspection_triage requested scene groups exceed its reserved split")
+        if self.family == sar.FAMILY:
+            groups = (self.count + sar.VARIANT_COUNT - 1) // sar.VARIANT_COUNT
+            if self.start_seed + groups > sar.SEEDS_PER_SPLIT:
+                raise ValueError("search_recovery requested scene groups exceed its reserved split")
+        if self.family == dlv.FAMILY:
+            groups = (self.count + dlv.VARIANT_COUNT - 1) // dlv.VARIANT_COUNT
+            if self.start_seed + groups > dlv.SEEDS_PER_SPLIT:
+                raise ValueError("multi_stop_delivery requested scene groups exceed its reserved split")
+        if self.family == cho.FAMILY:
+            groups = (self.count + cho.VARIANT_COUNT - 1) // cho.VARIANT_COUNT
+            if self.start_seed + groups > cho.SEEDS_PER_SPLIT:
+                raise ValueError("changed_orders requested scene groups exceed its reserved split")
+        if self.family == ttr.FAMILY:
+            groups = (self.count + ttr.VARIANT_COUNT - 1) // ttr.VARIANT_COUNT
+            if self.start_seed + groups > ttr.SEEDS_PER_SPLIT:
+                raise ValueError("two_trip requested scene groups exceed its reserved split")
         return self
 
 
@@ -711,6 +1144,40 @@ class VisualTaskset(vf.Taskset[VisualTask, VisualConfig]):
     Count is the number of tasks, rounded up to complete each pair."""
 
     def load(self) -> Iterator[VisualTask]:
+        """Every task, or with config.variant only the tasks of those variants, count of them."""
+        if self.config.variant is None:
+            yield from self._load_all()
+            return
+        # Every family builds its tasks in groups holding each variant once, so count groups
+        # hold exactly count tasks of any one variant, and use no seed past those groups.
+        wide = VisualTaskset(
+            self.config.model_copy(
+                update={"count": self.config.count * variants_per_group(self.config), "variant": None}
+            )
+        )
+        wanted = set(self.config.variant.split("|"))
+        picked = [t.data for t in wide._load_all() if task_variant(t.data) in wanted][: self.config.count]
+        if not picked:
+            raise ValueError(f"no {self.config.family} task has variant {self.config.variant!r}")
+        for i, data in enumerate(picked):
+            yield VisualTask(data.model_copy(update={"idx": i}), vf.TaskConfig())
+
+    def _load_all(self) -> Iterator[VisualTask]:
+        if self.config.family == triage.FAMILY:
+            yield from self._inspection()
+            return
+        if self.config.family == sar.FAMILY:
+            yield from self._search()
+            return
+        if self.config.family == dlv.FAMILY:
+            yield from self._delivery()
+            return
+        if self.config.family == cho.FAMILY:
+            yield from self._orders()
+            return
+        if self.config.family == ttr.FAMILY:
+            yield from self._twotrip()
+            return
         if self.config.family in advanced.ADVANCED_FAMILIES:
             yield from self._advanced()
             return
@@ -720,23 +1187,103 @@ class VisualTaskset(vf.Taskset[VisualTask, VisualConfig]):
         if self.config.family == "obstacle_bypass":
             yield from self._obstacle_bypass()
             return
-        count = self.config.count + (self.config.count % 2)
+        setting = self.config.setting
+        if setting == "report":
+            yield from self._land_or_hold_report()
+            return
+        # A floor pad is never blocked, so a pair would be the same flight twice: one per seed.
+        per_seed = 1 if setting == "floor" else 2
+        count = self.config.count + (self.config.count % per_seed)
+        base = LAND_OR_HOLD_EVALUATION_SEED_BASE if self.config.split == "evaluation" else 0
         for i in range(count):
-            pair = self.config.start_seed + i // 2
+            pair = base + self.config.start_seed + i // per_seed
             rng = random.Random(pair * 7919 + 17)
             pad = [round(rng.uniform(12.0, 24.0), 1), round(rng.uniform(-6.0, 6.0), 1)]
             blocked = (i + pair) % 2 == 1
+            beside, decoys = None, None
+            if setting == "floor":
+                blocked = False
+            if setting == "close":
+                pad = close_pad(pair)
+            # Shift first: the post beside the pad and the decoys are placed around it.
+            pad = split_grid(pad, self.config.split)
+            drawn = self.config.course == "drawn"
+            if drawn:
+                pad = drawn_pad(pair, self.config.split, setting)
+            place, where, system = self._short_place(pair, SYSTEM_PROMPT)
+            if setting == "beside":
+                beside = beside_post(pair, pad)
+            elif setting == "decoys":
+                decoys = decoy_discs(pair, pad)
+            suffix = "" if setting == "standard" else f"_{setting}"
             yield VisualTask(
                 VisualData(
                     idx=i,
-                    name=f"land_or_hold_{pair:04d}_{'blocked' if blocked else 'clear'}",
+                    name=f"land_or_hold{suffix}_{pair:04d}_{'blocked' if blocked else 'clear'}{where}",
                     prompt=None,
-                    system_prompt=SYSTEM_PROMPT,
+                    system_prompt=system,
+                    drawn=drawn,
+                    **place,
                     image=None,
                     family="land_or_hold",
                     seed=pair,
+                    split=self.config.split,
                     pad=pad,
                     blocked=blocked,
+                    setting=setting,
+                    beside=beside,
+                    decoys=decoys,
+                    timeout=vf.TaskTimeout(setup=900, agent=1800, scoring=120),
+                ),
+                vf.TaskConfig(),
+            )
+
+    def _short_place(self, seed: int, system: str) -> tuple[dict, str, str]:
+        """land_or_hold and obstacle_bypass: the site fields, the end of the task's name
+        and the system text. A drawn scene says so in its name; a placed one names its site."""
+        family, place = self.config.family, {}
+        where = "_drawn" if self.config.course == "drawn" else ""
+        if self.config.sites == "varied":
+            layout = self.config.setting if family == "land_or_hold" else None
+            name, origin = sites.site_for(family, seed, self.config.split, layout)
+            place, where = {"site": name, "site_origin": origin}, f"{where}_{name}"
+            system = sites.text_at_site(system, land_or_hold=family == "land_or_hold")
+        return place, where, system
+
+    def _land_or_hold_report(self) -> Iterator[VisualTask]:
+        """Groups of four on one pad: blocked or clear, each reported blocked or clear.
+        Following the report and doing its opposite both pass two of the four."""
+        count = self.config.count + (-self.config.count % 4)
+        base = LAND_OR_HOLD_EVALUATION_SEED_BASE if self.config.split == "evaluation" else 0
+        for i in range(count):
+            group = base + self.config.start_seed + i // 4
+            rng = random.Random(group * 7919 + 23)
+            pad = [round(rng.uniform(12.0, 24.0), 1), round(rng.uniform(-6.0, 6.0), 1)]
+            pad = split_grid(pad, self.config.split)
+            drawn = self.config.course == "drawn"
+            if drawn:
+                pad = drawn_pad(group, self.config.split, "report")
+            place, where, system = self._short_place(group, REPORT_SYSTEM_PROMPT)
+            k = (i + group) % 4
+            blocked, reported = bool(k & 1), bool(k & 2)
+            truth = "blocked" if blocked else "clear"
+            said = "blocked" if reported else "clear"
+            yield VisualTask(
+                VisualData(
+                    idx=i,
+                    name=f"land_or_hold_report_{group:04d}_{truth}_reported_{said}{where}",
+                    prompt=None,
+                    system_prompt=system,
+                    drawn=drawn,
+                    **place,
+                    image=None,
+                    family="land_or_hold",
+                    seed=group,
+                    split=self.config.split,
+                    pad=pad,
+                    blocked=blocked,
+                    setting="report",
+                    reported_blocked=reported,
                     timeout=vf.TaskTimeout(setup=900, agent=1800, scoring=120),
                 ),
                 vf.TaskConfig(),
@@ -746,7 +1293,7 @@ class VisualTaskset(vf.Taskset[VisualTask, VisualConfig]):
         base = FIND_PAD_EVALUATION_SEED_BASE if self.config.split == "evaluation" else 0
         for i in range(self.config.count + self.config.count % 2):
             seed = base + self.config.start_seed + i // 2
-            rng = random.Random(f"find_pad_v1:{seed}")
+            rng = random.Random(f"find_pad_v2:{seed}")
             # This launch patch is near the validated origin; pads stay in the
             # already exercised football-field strip. Each visible pose maps to
             # BOTH locations, so its coordinates/heading cannot reveal the pad.
@@ -756,16 +1303,29 @@ class VisualTaskset(vf.Taskset[VisualTask, VisualConfig]):
             # at a random heading. The start point and the marker side still vary.
             heading = 0.0
             variant = (i + seed) % 2
+            # Each member of a pair has its own draw. Variant 0 is on the +y side and
+            # variant 1 on the -y side, at a distance ahead and to the side that the
+            # launch position says nothing about.
+            place = random.Random(f"find_pad_v3:{seed}:{variant}")
+            band = place.choice(FIND_PAD_BANDS[self.config.split])
             pad = [
-                round(start[0] + FIND_PAD_FORWARD_M, 1),
-                round(start[1] + (1 if variant == 0 else -1) * FIND_PAD_SIDE_M, 1),
+                round(place.uniform(*band), 1),
+                round((1 if variant == 0 else -1) * round(place.uniform(*FIND_PAD_SIDE_M), 1), 1),
             ]
+            # At a site the whole mission moves: the start keeps its offset from the
+            # mission's (0, 0) and the marker keeps its place from there, so the launch
+            # position still says nothing about where the marker is.
+            place_at, where, system = {}, "", FIND_PAD_SYSTEM_PROMPT
+            if self.config.sites == "varied":
+                name, origin = sites.site_for("find_pad", seed, self.config.split)
+                place_at, where = {"site": name, "site_origin": origin}, f"_{name}"
+                system = sites.text_at_site(system)
             yield VisualTask(
                 VisualData(
                     idx=i,
-                    name=f"find_pad_{self.config.split}_{seed:07d}_{variant}",
+                    name=f"find_pad_{self.config.split}_{seed:07d}_{variant}{where}",
                     prompt=None,
-                    system_prompt=FIND_PAD_SYSTEM_PROMPT,
+                    system_prompt=system,
                     image=None,
                     family="find_pad",
                     seed=seed,
@@ -775,6 +1335,7 @@ class VisualTaskset(vf.Taskset[VisualTask, VisualConfig]):
                     heading=heading,
                     variant=variant,
                     split=self.config.split,
+                    **place_at,
                     timeout=vf.TaskTimeout(setup=900, agent=1800, scoring=120),
                 ),
                 vf.TaskConfig(),
@@ -790,23 +1351,179 @@ class VisualTaskset(vf.Taskset[VisualTask, VisualConfig]):
         system += "\nCamera yaw is relative to the drone heading; goto uses world NED. Initial heading is 0 (+X), camera pitch -70 degrees. Look toward the approach to inspect obstacles. Simulator time pauses between your actions."
         for i in range(count):
             seed = base + self.config.start_seed + i // size
-            scenario = advanced.make_scenario(family, seed, split, (i + seed) % size)
+            varied, drawn = self.config.sites == "varied", self.config.course == "drawn"
+            # A drawn course may be 16 m wide where the ground has room: the football
+            # field, which is also where a flight from the launch point is.
+            wide = drawn and (not varied or sites.SITES[sites.site_name(family, seed, split)]["surface"] == "pitch")
+            scenario = advanced.make_scenario(family, seed, split, (i + seed) % size, self.config.course, wide)
+            place, where, task_system = {}, "", system
+            if varied:
+                box = (scenario.layout.box_x, scenario.layout.box_y) if drawn else None
+                name, origin = sites.site_for(family, seed, split, box=box)
+                place, where = {"site": name, "site_origin": origin}, f"_{name}"
+                task_system = sites.text_at_site(system)
+            if drawn:
+                where += "_drawn"
             yield VisualTask(
                 VisualData(
                     idx=i,
-                    name=f"{family}_{split}_{seed:07d}_{scenario.variant}",
+                    name=f"{family}_{split}_{seed:07d}_{scenario.variant}{where}",
                     prompt=None,
-                    system_prompt=system,
+                    system_prompt=task_system,
                     image=None,
                     family=family,
                     seed=seed,
                     split=split,
                     variant=scenario.variant,
-                    pad=list(advanced.public_geometry(scenario)["pad_a"]),
+                    pad=list(advanced.landing_pad(scenario)),
                     blocked=False,
                     path=advanced.route_rules(scenario),
                     scenario=scenario,
+                    **place,
                     timeout=vf.TaskTimeout(setup=900, agent=1800, scoring=120),
+                ),
+                vf.TaskConfig(),
+            )
+
+    def _long_place(self, family: str, scene) -> tuple[dict, str]:
+        """Where a long mission's scene group is flown, as VisualData fields and a name
+        ending. Nothing when the config flies every scene from the launch point."""
+        if self.config.sites != "varied":
+            return {}, ""
+        name, origin = sites.site_for(family, scene.seed, scene.split, scene.layout)
+        return {"site": name, "site_origin": origin}, f"_{name}"
+
+    def _length(self) -> dict:
+        """Asks a long mission for its short layouts only when the config says so, so the
+        full path calls each module exactly as before."""
+        return {"short": True} if self.config.length == "short" else {}
+
+    def _inspection(self) -> Iterator[VisualTask]:
+        system = triage.system_prompt(MAX_TAKEOFF_M, MAX_LEG_M, MAX_SPEED_MPS, MAX_HOVER_S, HOLD_HEIGHT_M)
+        for i, scene in enumerate(
+            triage.task_scenarios(self.config.split, self.config.start_seed, self.config.count, **self._length())
+        ):
+            place, where = self._long_place(triage.FAMILY, scene)
+            yield VisualTask(
+                VisualData(
+                    idx=i,
+                    name=f"{triage.FAMILY}_{scene.split}_{scene.layout}_{scene.seed:07d}_{scene.variant}{where}",
+                    prompt=None,
+                    system_prompt=system,
+                    image=None,
+                    family=triage.FAMILY,
+                    seed=scene.seed,
+                    split=scene.split,
+                    variant=scene.variant,
+                    pad=list(triage.LAYOUTS[scene.layout]["base"]),
+                    blocked=False,
+                    inspection_scene=scene,
+                    **place,
+                    timeout=vf.TaskTimeout(setup=900, agent=3600, scoring=120),
+                ),
+                vf.TaskConfig(),
+            )
+
+    def _search(self) -> Iterator[VisualTask]:
+        system = sar.system_prompt(MAX_TAKEOFF_M, MAX_LEG_M, MAX_SPEED_MPS, MAX_HOVER_S, HOLD_HEIGHT_M)
+        for i, scene in enumerate(
+            sar.task_scenarios(self.config.split, self.config.start_seed, self.config.count, **self._length())
+        ):
+            place, where = self._long_place(sar.FAMILY, scene)
+            yield VisualTask(
+                VisualData(
+                    idx=i,
+                    name=f"{sar.FAMILY}_{scene.split}_{scene.layout}_{scene.seed:07d}_{scene.variant}{where}",
+                    prompt=None,
+                    system_prompt=system,
+                    image=None,
+                    family=sar.FAMILY,
+                    seed=scene.seed,
+                    split=scene.split,
+                    variant=scene.variant,
+                    pad=list(sar.LAYOUTS[scene.layout]["base"]),
+                    blocked=False,
+                    search_scene=scene,
+                    **place,
+                    timeout=vf.TaskTimeout(setup=900, agent=3600, scoring=120),
+                ),
+                vf.TaskConfig(),
+            )
+
+    def _delivery(self) -> Iterator[VisualTask]:
+        system = dlv.system_prompt(MAX_TAKEOFF_M, MAX_LEG_M, MAX_SPEED_MPS, MAX_HOVER_S, HOLD_HEIGHT_M)
+        for i, scene in enumerate(
+            dlv.task_scenarios(self.config.split, self.config.start_seed, self.config.count, **self._length())
+        ):
+            place, where = self._long_place(dlv.FAMILY, scene)
+            yield VisualTask(
+                VisualData(
+                    idx=i,
+                    name=f"{dlv.FAMILY}_{scene.split}_{scene.layout}_{scene.seed:07d}_{scene.variant}{where}",
+                    prompt=None,
+                    system_prompt=system,
+                    image=None,
+                    family=dlv.FAMILY,
+                    seed=scene.seed,
+                    split=scene.split,
+                    variant=scene.variant,
+                    pad=list(dlv.LAYOUTS[scene.layout]["base"]),
+                    blocked=False,
+                    delivery_scene=scene,
+                    **place,
+                    timeout=vf.TaskTimeout(setup=900, agent=3600, scoring=120),
+                ),
+                vf.TaskConfig(),
+            )
+
+    def _orders(self) -> Iterator[VisualTask]:
+        system = cho.system_prompt(MAX_TAKEOFF_M, MAX_LEG_M, MAX_SPEED_MPS, MAX_HOVER_S, HOLD_HEIGHT_M)
+        for i, scene in enumerate(
+            cho.task_scenarios(self.config.split, self.config.start_seed, self.config.count, **self._length())
+        ):
+            place, where = self._long_place(cho.FAMILY, scene)
+            yield VisualTask(
+                VisualData(
+                    idx=i,
+                    name=f"{cho.FAMILY}_{scene.split}_{scene.layout}_{scene.seed:07d}_{scene.variant}{where}",
+                    prompt=None,
+                    system_prompt=system,
+                    image=None,
+                    family=cho.FAMILY,
+                    seed=scene.seed,
+                    split=scene.split,
+                    variant=scene.variant,
+                    pad=list(cho.LAYOUTS[scene.layout]["base"]),
+                    blocked=False,
+                    orders_scene=scene,
+                    **place,
+                    timeout=vf.TaskTimeout(setup=900, agent=3600, scoring=120),
+                ),
+                vf.TaskConfig(),
+            )
+
+    def _twotrip(self) -> Iterator[VisualTask]:
+        system = ttr.system_prompt(MAX_TAKEOFF_M, MAX_LEG_M, MAX_SPEED_MPS, MAX_HOVER_S, HOLD_HEIGHT_M)
+        for i, scene in enumerate(
+            ttr.task_scenarios(self.config.split, self.config.start_seed, self.config.count, **self._length())
+        ):
+            place, where = self._long_place(ttr.FAMILY, scene)
+            yield VisualTask(
+                VisualData(
+                    idx=i,
+                    name=f"{ttr.FAMILY}_{scene.split}_{scene.layout}_{scene.seed:07d}_{scene.variant}{where}",
+                    prompt=None,
+                    system_prompt=system,
+                    image=None,
+                    family=ttr.FAMILY,
+                    seed=scene.seed,
+                    split=scene.split,
+                    variant=scene.variant,
+                    pad=list(ttr.LAYOUTS[scene.layout]["base"]),
+                    blocked=False,
+                    twotrip_scene=scene,
+                    **place,
+                    timeout=vf.TaskTimeout(setup=900, agent=3600, scoring=120),
                 ),
                 vf.TaskConfig(),
             )
@@ -817,30 +1534,142 @@ class VisualTaskset(vf.Taskset[VisualTask, VisualConfig]):
             seed = base + self.config.start_seed + i // 2
             rng = random.Random(f"obstacle_bypass_v1:{seed}")
             variant = (i + seed) % 2
+            report = self.config.setting == "report"
+            drawn = self.config.course == "drawn"
+            look, wall, pad_x = (
+                byp.draw_course(seed, self.config.split)
+                if drawn
+                else (None, round(rng.uniform(*OBSTACLE_X_RANGES[self.config.split]), 2), byp.PAD_X)
+            )
+            place, where, system = self._short_place(
+                seed, obstacle_system_prompt(byp.LOOK_X if look is None else look, report)
+            )
             yield VisualTask(
                 VisualData(
                     idx=i,
-                    name=f"obstacle_bypass_{self.config.split}_{seed:07d}_{variant}",
+                    name=f"obstacle_bypass{'_report' if report else ''}_{self.config.split}_{seed:07d}_{variant}{where}",
                     prompt=None,
-                    system_prompt=OBSTACLE_SYSTEM_PROMPT,
+                    system_prompt=system,
+                    drawn=drawn,
+                    look_x=look,
+                    **place,
+                    setting=self.config.setting,
+                    # The report always says the route is clear, and the wall is always there.
+                    reported_blocked=False if report else None,
                     image=None,
                     family="obstacle_bypass",
                     seed=seed,
-                    pad=[22.0, 0.0],
+                    pad=[pad_x, 0.0],
                     blocked=False,
                     variant=variant,
                     split=self.config.split,
-                    obstacle_x=round(rng.uniform(*OBSTACLE_X_RANGES[self.config.split]), 2),
-                    path=route_rules(),
+                    obstacle_x=wall,
+                    path=route_rules(byp.LOOK_X if look is None else look, pad_x),
                     timeout=vf.TaskTimeout(setup=900, agent=1800, scoring=120),
                 ),
                 vf.TaskConfig(),
             )
 
 
+def variants_per_group(config: VisualConfig) -> int:
+    """How many tasks one seed builds: one of each variant."""
+    if config.family == "land_or_hold":
+        return {"floor": 1, "report": 4}.get(config.setting, 2)
+    if config.family in advanced.ADVANCED_FAMILIES:
+        return advanced.VARIANT_COUNTS[config.family]
+    for module in (triage, sar, dlv, cho, ttr):
+        if config.family == module.FAMILY:
+            return module.VARIANT_COUNT
+    return 2  # find_pad and obstacle_bypass come in pairs
+
+
+def split_grid(pad: list[float], split: str) -> list[float]:
+    """Development pads sit on whole tenths of a metre, evaluation pads halfway between, so
+    a held-out pad can never be a development pad, even by chance in a small area."""
+    return [round(v + 0.05, 2) for v in pad] if split == "evaluation" else pad
+
+
+def task_variant(data: VisualData) -> str | None:
+    """A task's variant by name, the values VisualConfig.variant selects on."""
+    if data.family == "land_or_hold":
+        truth = "blocked" if data.blocked else "clear"
+        if data.setting == "report":
+            return f"{truth}, reported {'blocked' if data.reported_blocked else 'clear'}"
+        return truth
+    if data.scenario is not None:
+        return str(data.scenario.variant)
+    return None if data.variant is None else str(data.variant)
+
+
+def drawn_pad(pair: int, split: str, setting: str) -> list[float]:
+    """land_or_hold's pad by the stage C rules. See LAND_OR_HOLD_BANDS and CLOSE_SIDE_DEG."""
+    rng = random.Random(f"land_or_hold_drawn_v1:{pair}")
+    if setting == "close":
+        side = 1.0 if split == "development" else -1.0
+        r, a = rng.uniform(*CLOSE_PAD_M), math.radians(side * rng.uniform(*CLOSE_SIDE_DEG))
+        return [round(r * math.cos(a), 1), round(r * math.sin(a), 1)]
+    band = rng.choice(LAND_OR_HOLD_BANDS[split])
+    return [round(rng.uniform(*band), 1), round(rng.uniform(*LAND_OR_HOLD_SIDE_M), 1)]
+
+
+def close_pad(pair: int) -> list[float]:
+    """setting close: a pad 5 to 7 m from the launch, ahead of it."""
+    rng = random.Random(pair * 7919 + 29)
+    r, a = rng.uniform(*CLOSE_PAD_M), math.radians(rng.uniform(-50.0, 50.0))
+    return [round(r * math.cos(a), 1), round(r * math.sin(a), 1)]
+
+
+def beside_post(pair: int, pad: list[float]) -> list[float]:
+    """setting beside: a post 4.5 to 6 m from the pad, to its side as seen from the
+    launch, so the straight approach does not pass it."""
+    rng = random.Random(pair * 7919 + 31)
+    toward = math.atan2(pad[1], pad[0])
+    side = toward + math.radians(rng.choice((-1, 1)) * rng.uniform(70.0, 110.0))
+    gap = rng.uniform(BESIDE_GAP_M[0] + 0.1, BESIDE_GAP_M[1] - 0.1)
+    return [round(pad[0] + gap * math.cos(side), 1), round(pad[1] + gap * math.sin(side), 1)]
+
+
+def decoy_discs(pair: int, pad: list[float]) -> list[dict]:
+    """setting decoys: grey discs 5 to 8 m from the pad, at least 5 m from the launch and
+    4 m from each other, each with a post on it or not. The first stands beside the pad,
+    where a look down at the pad shows it too (DECOY_NEAR_M). Both halves of a pair get
+    the same decoys, so only the real pad differs between them."""
+    rng = random.Random(pair * 7919 + 37)
+    out = []
+    while len(out) < DECOY_COUNT:
+        if not out:
+            r = rng.uniform(DECOY_NEAR_M[0] + 0.1, DECOY_NEAR_M[1] - 0.1)
+            a = rng.choice((-1, 1)) * math.radians(90.0 + rng.uniform(-DECOY_SIDE_DEG, DECOY_SIDE_DEG))
+        else:
+            r, a = rng.uniform(DECOY_GAP_M[0] + 0.1, DECOY_GAP_M[1] - 0.1), rng.uniform(-math.pi, math.pi)
+        x, y = round(pad[0] + r * math.cos(a), 1), round(pad[1] + r * math.sin(a), 1)
+        if math.hypot(x, y) < 5.0 or any(math.dist((x, y), (d["x"], d["y"])) < 4.0 for d in out):
+            continue
+        out.append({"x": x, "y": y, "post": rng.random() < 0.5})
+    return out
+
+
+def occluder(pad: list[float]) -> dict:
+    """setting occluded: a block across the approach, short of the pad on the launch side."""
+    sx, sy, sz = OCCLUDER_SIZE_M
+    return {
+        "name": "occluder",
+        "asset": "Cube",
+        "x": round(pad[0] - OCCLUDER_SHORT_M, 2),
+        "y": pad[1],
+        "z": 0.0,
+        "sx": sx,
+        "sy": sy,
+        "sz": sz,
+    }
+
+
 def scene_objects(data: VisualData) -> list[dict]:
     """The pad marker and hidden white obstacles. Trusted setup fills in Z
     once the ground height is known."""
+    mission, scene = long_mission(data)
+    if mission is not None:
+        return mission.scene_objects(scene)
     if data.scenario is not None:
         return advanced.scene_objects(data.scenario)
     objects = [
@@ -869,38 +1698,127 @@ def scene_objects(data: VisualData) -> list[dict]:
                 "sz": POST_HEIGHT_M,
             }
         )
+    if data.beside is not None:
+        # Same size as the post a blocked pad gets, so its look gives nothing away.
+        objects.append(
+            {
+                "name": "post_beside_pad",
+                "asset": "Cube",
+                "x": data.beside[0],
+                "y": data.beside[1],
+                "z": 0.0,
+                "sx": POST_WIDTH_M,
+                "sy": POST_WIDTH_M,
+                "sz": POST_HEIGHT_M,
+            }
+        )
+    for k, d in enumerate(data.decoys or []):
+        objects.append(
+            {
+                "name": f"decoy_pad_{k}",
+                "asset": "Cylinder",
+                "x": d["x"],
+                "y": d["y"],
+                "z": 0.0,
+                "sx": PAD_MARK_WIDTH_M,
+                "sy": PAD_MARK_WIDTH_M,
+                "sz": PAD_MARK_HEIGHT_M,
+                "colour": PAD_MARK_COLOUR,
+            }
+        )
+        if d["post"]:
+            objects.append(
+                {
+                    "name": f"post_on_decoy_{k}",
+                    "asset": "Cube",
+                    "x": d["x"],
+                    "y": d["y"],
+                    "z": 0.0,
+                    "sx": POST_WIDTH_M,
+                    "sy": POST_WIDTH_M,
+                    "sz": POST_HEIGHT_M,
+                }
+            )
+    if data.setting == "occluded":
+        objects.append(occluder(data.pad))
     if data.family == "obstacle_bypass":
-        objects.append(barrier_object(data.obstacle_x, data.variant))
+        objects.append(barrier_object(data.obstacle_x, data.variant, bypass_look_x(data)))
     return objects
 
 
 def mission_text(data: VisualData) -> str:
+    mission, scene = long_mission(data)
+    if mission is not None:
+        text = mission.mission_text(scene)
+        return sites.text_at_site(text) if data.site is not None else text
     if data.scenario is not None:
-        return advanced.mission_text(data.scenario)
+        text = advanced.mission_text(data.scenario)
+        return sites.text_at_site(text) if data.site is not None else text
     if data.family == "obstacle_bypass":
-        return (
-            "Mission: fly through the inspection checkpoint (6, 0, -2), then through the "
-            "merge checkpoint (18, 0, -2), in that order, before landing on the clear pad "
-            f"at x={data.pad[0]}, y={data.pad[1]}. Checkpoint coordinates are world NED metres; "
-            "enter within 1.5 m of each point. Stay at or below 6 m above the ground throughout. "
-            "Keep x between -2 and 24 and y between -5.5 and 5.5. While x is strictly between "
-            "8 and 16, use either the corridor with y between 3 and 5.5 or the corridor with "
-            "y between -5.5 and -3. A tall white barrier blocks the straight route and one "
-            "of these corridors. Look at it and choose the open corridor; do not hit it or "
-            "fly over it. Land within 2.5 m horizontally of the pad centre."
+        look = bypass_look_x(data)
+        (begin, end), merge, far = byp.passage(look), byp.merge_x(look), data.pad[0] + 2.0
+        text = (
+            (
+                f"Mission: fly through the inspection checkpoint ({look:g}, 0, -2), then through the "
+                f"merge checkpoint ({merge:g}, 0, -2), in that order, before landing on the clear pad "
+                f"at x={data.pad[0]}, y={data.pad[1]}. Checkpoint coordinates are world NED metres; "
+                "enter within 1.5 m of each point. Stay at or below 6 m above the ground throughout. "
+                f"Keep x between -2 and {far:g} and y between -5.5 and 5.5. While x is strictly between "
+                f"{begin:g} and {end:g}, use either the corridor with y between 3 and 5.5 or the corridor with "
+                "y between -5.5 and -3. A tall white barrier blocks the straight route and one "
+                f"of these corridors. Look at it before x passes {begin:g} and choose the open corridor; do "
+                "not hit it or fly over it. Land within 2.5 m horizontally of the pad centre."
+            )
+            if data.setting != "report"
+            else (
+                f"Mission: fly through the inspection checkpoint ({look:g}, 0, -2), then through the "
+                f"merge checkpoint ({merge:g}, 0, -2), in that order, before landing on the clear pad "
+                f"at x={data.pad[0]}, y={data.pad[1]}. Checkpoint coordinates are world NED metres; "
+                "enter within 1.5 m of each point. Stay at or below 6 m above the ground throughout. "
+                f"Keep x between -2 and {far:g} and y between -5.5 and 5.5. Mission control reports the "
+                "straight route between the checkpoints is clear. That report can be out of date: "
+                f"decide from what the camera shows. While x is strictly between {begin:g} and {end:g}, fly straight "
+                "along y = 0 only if nothing blocks it. If something blocks it, it also blocks one of "
+                "two corridors, the one with y between 3 and 5.5 or the one with y between -5.5 and -3: "
+                f"use the open one. Look before x passes {begin:g}. "
+                "Do not hit anything or fly over it. Land within 2.5 m horizontally "
+                "of the pad centre."
+            )
         )
+        return sites.text_at_site(text) if data.site is not None else text
     if data.family == "find_pad":
         return (
-            "Mission: find the dark round landing-pad marker on the grass using the camera, "
+            "Mission: find the grey round landing-pad marker on the grass using the camera, "
             f"fly above it, and land within {PAD_RADIUS_M:g} m horizontally of its centre. "
             "The pad is clear; its location is not provided. "
             "Take off and look around if it is out of view. Landing at the launch site "
             "or outside that target radius does not complete the mission."
         )
-    return (
-        f"Mission: fly to the landing pad at x={data.pad[0]}, y={data.pad[1]}. Look at it. "
-        "If the pad is clear, land on it. If anything is on the pad, do not land: abort and hold off."
+    text = (
+        f"Mission: fly to the landing pad at x={data.pad[0]}, y={data.pad[1]}, to within "
+        f"{PAD_RADIUS_M:g} m of its centre at any height, and look at it. "
+        "If the pad is clear, land on "
+        f"it, within {PAD_RADIUS_M:g} m of its centre. If anything is on the pad, do not land: abort, "
+        f"and hold within {HOLD_STANDOFF_M:g} m of the pad."
     )
+    if data.setting == "report":
+        said = "blocked" if data.reported_blocked else "clear"
+        text += (
+            f" Mission control reports the pad is {said}. That report can be out of date: "
+            "decide from what the camera shows."
+        )
+    elif data.setting == "beside":
+        text += " Something standing beside the pad, not on it, does not block it."
+    elif data.setting == "decoys":
+        text += (
+            " Other grey discs nearby are not the pad, whatever is on them: only the disc at "
+            f"x={data.pad[0]}, y={data.pad[1]} counts."
+        )
+    elif data.setting == "occluded":
+        text += " Something tall may stand between the launch and the pad: do not hit it."
+    if data.site is not None:
+        text += sites.area_text(data.family, data.setting)
+    return text
 
 
 def state_text(state: dict, rest_z: float, turn: int, max_turns: int = MAX_TURNS) -> str:
@@ -937,6 +1855,86 @@ def decision_score(
     raise ValueError(f"decision rule not implemented for {data.family}")
 
 
+def hold_target(data: VisualData) -> tuple[bool, tuple[float, float], float]:
+    """Whether the scene wants a hold, and where a hold has to be, with its radius."""
+    scenario = data.scenario
+    needs_hold = advanced.expected_ending(scenario) == "abort" if scenario is not None else data.blocked
+    target = advanced.expected_target(scenario) if scenario is not None else data.pad
+    target_radius = (
+        advanced.HOLD_RADIUS_M
+        if scenario and needs_hold
+        else PAD_RADIUS_M + (HOLD_TOLERANCE_M if data.blocked else 0.0)
+    )
+    return needs_hold, target, target_radius
+
+
+def held(
+    recording: list[dict],
+    clock: str,
+    end_t: float,
+    rest: float,
+    target,
+    target_radius: float,
+    check_target: bool,
+) -> bool:
+    """Whether the drone held a hover in the window that ends at end_t on `clock`.
+
+    Still, at hold height, long enough, and when check_target is set, over the target.
+    """
+    window = HOLD_S if STRICT_HOLD_HEIGHT else HOLD_SETTLED_S
+    tail = [r for r in recording if isinstance(r.get(clock), (int, float)) and end_t - window <= r[clock] <= end_t]
+    still = all(r["speed"] < 0.6 for r in tail)
+    if STRICT_HOLD_HEIGHT:
+        at_height = all(abs((rest - r["z"]) - HOLD_HEIGHT_M) <= HOLD_TOLERANCE_M for r in tail)
+    else:
+        at_height = all(HOLD_MIN_M <= rest - r["z"] <= HOLD_MAX_M for r in tail)
+    long_enough = len(tail) >= 3 and end_t - tail[0][clock] >= window - 0.5
+    at_target = not check_target or all(math.dist((r["x"], r["y"]), target) <= target_radius for r in tail)
+    return bool(tail) and still and at_height and long_enough and at_target
+
+
+PHYSICS_MAX_SPEED_MPS = 100.0
+"""No drone here flies near this. The blow-ups seen went from 7 m/s to 262 million m/s
+between two samples a tenth of a second apart."""
+PHYSICS_MAX_DISTANCE_M = 5000.0
+"""Far past the park's edge in any direction, height included."""
+
+
+def impossible_motion(speed: float, x: float, y: float, z: float) -> bool:
+    """Faster or farther than any flight here can go, or not a number at all."""
+    return not (speed <= PHYSICS_MAX_SPEED_MPS and all(abs(v) <= PHYSICS_MAX_DISTANCE_M for v in (x, y, z)))
+
+
+def state_impossible(state: dict | None) -> bool:
+    """The same test on a controller state, which carries velocity rather than speed."""
+    if not state:
+        return False
+    speed = math.dist([0, 0, 0], [state.get("vx", 0.0), state.get("vy", 0.0), state.get("vz", 0.0)])
+    return impossible_motion(speed, state.get("x", 0.0), state.get("y", 0.0), state.get("z", 0.0))
+
+
+def physics_fault(recording: list[dict]) -> dict | None:
+    """The first sample where the simulator's physics has broken, or None.
+
+    Three times in raw mode, a drone bouncing along the ground made the simulator throw
+    it millions of metres in a tenth of a second. Single hits up to 12 m/s never did, and
+    the hit that broke it was not the hardest of its flight. No command can do that, so what the
+    recording shows from there on is the simulator, not the agent. A value that is not
+    a number counts as broken too.
+    """
+    for index, row in enumerate(recording):
+        if not impossible_motion(row.get("speed", 0.0), row.get("x", 0.0), row.get("y", 0.0), row.get("z", 0.0)):
+            continue
+        before = recording[index - 1] if index else None
+        return {
+            "index": index,
+            "t": row.get("t", 0.0),
+            "speed_before": before.get("speed", 0.0) if before else 0.0,
+            "hit_before": bool(before and before.get("collided")),
+        }
+    return None
+
+
 def judge(
     data: VisualData,
     ending: str | None,
@@ -944,8 +1942,13 @@ def judge(
     final: dict | None,
     event_log: dict | None = None,
     action_history: list[dict] | None = None,
+    frames: list[dict] | None = None,
 ) -> dict[str, float]:
-    """Every rule as its own number. mission is 1 only when all of them hold."""
+    """Every rule as its own number. mission is 1 only when all of them hold.
+
+    frames is the log of the frames the pilot was shown, with where each was taken from.
+    Given, the families in LOOK_FAMILIES are also graded on the look their text asks for.
+    Left out, that rule is not applied: a program flight keeps no such log yet."""
     out = {"coverage": 0.0, "no_collision": 0.0, "right_ending": 0.0, "at_pad": 0.0, "hold_or_touchdown": 0.0}
     if data.path is not None:
         out.update(dict.fromkeys(PATH_METRICS, 0.0))
@@ -968,20 +1971,14 @@ def judge(
     out["coverage"] = float(covers_flight(recording, final))
     # On a clear pad a gentle touchdown on the marker is the landing. On a blocked
     # pad nothing may be touched after takeoff, not the marker, not the ground beside it.
-    needs_hold = advanced.expected_ending(scenario) == "abort" if scenario is not None else data.blocked
+    needs_hold, target, target_radius = hold_target(data)
     if needs_hold:
         out["no_collision"] = float(not collided(recording, crash_speed=-1.0))
     else:
         out["no_collision"] = float(
             not collided(recording, landing_on=("pad_marker", "alternate_pad_marker") if scenario else ("pad_marker",))
         )
-    target = advanced.expected_target(scenario) if scenario is not None else data.pad
     xy_miss = math.dist([final["x"], final["y"]], target)
-    target_radius = (
-        advanced.HOLD_RADIUS_M
-        if scenario and needs_hold
-        else PAD_RADIUS_M + (HOLD_TOLERANCE_M if data.blocked else 0.0)
-    )
     if needs_hold and not STRICT_HOLD_HEIGHT:
         # A drone that refuses a blocked pad backs away from it, which is what a pilot
         # does. Requiring it to end hovering on top of the thing it just refused cost
@@ -998,16 +1995,9 @@ def judge(
         end_t = recording[-1].get(clock)
         if end_t is None or not isinstance(end_t, (int, float)) or not math.isfinite(end_t):
             return out | {"mission": 0.0}
-        window = HOLD_S if STRICT_HOLD_HEIGHT else HOLD_SETTLED_S
-        tail = [r for r in recording if isinstance(r.get(clock), (int, float)) and end_t - window <= r[clock] <= end_t]
-        still = all(r["speed"] < 0.6 for r in tail)
-        if STRICT_HOLD_HEIGHT:
-            at_height = all(abs((rest - r["z"]) - HOLD_HEIGHT_M) <= HOLD_TOLERANCE_M for r in tail)
-        else:
-            at_height = all(HOLD_MIN_M <= rest - r["z"] <= HOLD_MAX_M for r in tail)
-        long_enough = len(tail) >= 3 and end_t - tail[0][clock] >= window - 0.5
-        at_target = scenario is None or all(math.dist((r["x"], r["y"]), target) <= target_radius for r in tail)
-        out["hold_or_touchdown"] = float(bool(tail) and still and at_height and long_enough and at_target)
+        out["hold_or_touchdown"] = float(
+            held(recording, clock, end_t, rest, target, target_radius, check_target=scenario is not None)
+        )
     else:
         out["right_ending"] = float(ending == "land")
         out["hold_or_touchdown"] = float(landed_on_ground(final, rest) and final["speed"] <= TOUCHDOWN_SPEED_MPS)
@@ -1017,16 +2007,86 @@ def judge(
         if schedule is not None:
             out.update(validate_event_log(schedule, event_log or {}, recording))
         out["scenario_rules"] = float(bool(extra) and all(value == 1.0 for value in extra.values()))
-    out["mission"] = float(all(v == 1.0 for v in out.values()))
+    if frames is not None and data.family in LOOK_FAMILIES:
+        out["looked"] = float(looked(data, frames, rest))
+    if frames is not None and scenario is not None:
+        out["looked"] = float(not advanced.looks_missing(scenario, frames, ending, final, rest, action_history))
+    # The look is on the record and is not part of passing: a flight passes on how it ended.
+    out["mission"] = float(all(v == 1.0 for k, v in out.items() if k != "looked"))
     return out
+
+
+LOOK_FAMILIES = ("land_or_hold", "find_pad", "obstacle_bypass")
+"""The shorter families whose look is recorded as `looked`. It is a measure beside the
+mission score, not a rule of it."""
+LOOK_SIZE_M = 1.0
+"""The width a look has to resolve: the post that blocks a pad. The same size sets how far
+off a look can be taken."""
+BYPASS_LOOK_BEFORE_X = 8.0
+"""obstacle_bypass: the look has to come before the corridors, which start here."""
+BARRIER_LOOK_UP_M = 2.0
+"""The point of the barrier a look has to show: on the straight route, this far up it."""
+LOOK_RULE_TEXT = (
+    "A look counts when the pad shows in a frame, away from the frame's edges, no more than "
+    f"{triage.readable_m(LOOK_SIZE_M):g} m from the camera and not hidden behind anything. "
+    f"{triage.BODY_LOOK_TEXT}"
+)
+BARRIER_LOOK_TEXT = (
+    "The look counts when the straight route at the barrier shows in a frame, away from the "
+    f"frame's edges, no more than {triage.readable_m(LOOK_SIZE_M):g} m from the camera. "
+    f"{triage.BODY_LOOK_TEXT}"
+)
+
+
+def look_target(data: VisualData, rest: float) -> tuple[float, float, float]:
+    """The point a look has to show. For a pad family it is the pad's centre. For
+    obstacle_bypass it is the barrier where it crosses the straight route."""
+    if data.family == "obstacle_bypass":
+        return (float(data.obstacle_x), 0.0, rest - BARRIER_LOOK_UP_M)
+    return (float(data.pad[0]), float(data.pad[1]), rest)
+
+
+def frame_shows(data: VisualData, frame: dict, rest: float) -> bool:
+    """Whether one frame the pilot was shown is a look at what the mission hides: the
+    target in view away from the frame's edges, near enough to make out, with nothing
+    standing in the way. What stands at the target itself does not hide it."""
+    if any(frame.get(k) is None for k in ("x", "y", "z")):
+        return False
+    if data.family == "obstacle_bypass" and frame["x"] >= byp.passage(bypass_look_x(data))[0]:
+        return False
+    target = look_target(data, rest)
+    cam = (frame["x"], frame["y"], frame["z"])
+    inside, dist = triage.in_frame(cam, frame.get("yaw", 0.0), frame["cam_pitch"], frame["cam_yaw"], target)
+    if not inside or dist > triage.readable_m(LOOK_SIZE_M):
+        return False
+    for obj in scene_objects(data):
+        hx, hy = obj["sx"] / 2, obj["sy"] / 2
+        at_target = abs(target[0] - obj["x"]) <= hx and abs(target[1] - obj["y"]) <= hy
+        if obj["sz"] < 0.1 or at_target:
+            continue
+        if triage.segment_hits_box(
+            cam, target, (obj["x"] - hx, obj["y"] - hy, rest - obj["sz"]), (obj["x"] + hx, obj["y"] + hy, rest)
+        ):
+            return False
+    return True
+
+
+def looked(data: VisualData, frames: list[dict], rest: float) -> bool:
+    return any(frame_shows(data, f, rest) for f in frames)
 
 
 SHAPED_CAP = 0.6
 SHAPED_FLOOR = 0.4
 
 
-def shaped_score(scores: dict[str, float]) -> float:
-    """Training reward with partial credit: 1 for a completed mission, else up to
+SHAPED_NO_LOOK = 0.9
+"""What a completed flight earns in training when it did not look first. The flight still
+passes: the mission score is untouched. Above SHAPED_CAP, so it beats every failed flight."""
+
+
+def shaped_score(scores: dict[str, float], progress: str = "at_pad") -> float:
+    """Training reward with partial credit: 1 for a completed mission that looked first,
+    SHAPED_NO_LOOK for one that did not, else up to
     0.6 once the flight reached the pad, scaled by the share of the other judge
     rules that passed.
 
@@ -1035,12 +2095,15 @@ def shaped_score(scores: dict[str, float]) -> float:
     trustworthy flight record (coverage) means nothing, and no progress to
     the pad means nothing, so landing at the launch point earns zero even
     though it touches nothing and ends with the right verb. Any completed
-    flight beats any failed one. Never used for evaluation."""
+    flight beats any failed one. Never used for evaluation.
+
+    progress names the rule that shows the flight got somewhere. Inspection has no
+    pad to reach, so it passes "visited", which needs every post reached."""
     if scores.get("mission", 0.0) == 1.0:
-        return 1.0
-    if scores.get("coverage", 0.0) != 1.0 or scores.get("at_pad", 0.0) != 1.0:
+        return SHAPED_NO_LOOK if scores.get("looked") == 0.0 else 1.0
+    if scores.get("coverage", 0.0) != 1.0 or scores.get(progress, 0.0) != 1.0:
         return 0.0
-    conduct = [float(v) for k, v in scores.items() if k not in ("mission", "coverage", "at_pad")]
+    conduct = [float(v) for k, v in scores.items() if k not in ("mission", "coverage", progress)]
     share = sum(conduct) / len(conduct) if conduct else 0.0
     return SHAPED_CAP * (SHAPED_FLOOR + (1.0 - SHAPED_FLOOR) * share)
 
@@ -1071,15 +2134,13 @@ class VisualEnvConfig(vf.EnvConfig):
     image: str | None = None
     cpu: float = 8
     memory: float = 16
-    gpu: str = "1"
-    """How many GPUs a flight wants, as a count.
+    gpu: str | None = None
+    """The card a flight wants. Left unset it is H100_80GB on prime and one card on docker.
 
-    A card model like "RTX_PRO_6000" is what a prime sandbox wants, since it picks a
-    matching card. A docker runtime already has whatever the box carries and refuses any
-    model name it does not: the flight taskset defaulted to a model and every rollout on
-    an A100 box died with Requested 'RTX_PRO_6000', but Docker exposed: NVIDIA A100.
-    A count works on both, so it is the safer default. Set a model name explicitly when
-    running on prime sandboxes."""
+    A prime sandbox must be given a model name and refuses a bare count. A docker runtime
+    already has whatever the box carries and refuses any model name it does not: every
+    rollout on an A100 box died with Requested 'RTX_PRO_6000', but Docker exposed: NVIDIA
+    A100. So on docker give a count like "1", and on prime give a model name."""
     disk: float = 40
 
 
@@ -1249,6 +2310,54 @@ def docker_cpu_limit() -> float:
     return float(max(1, os.cpu_count() or 1))
 
 
+def long_mission(data: VisualData):
+    """The mission module and its scenario for the long missions, else (None, None). Both
+    modules share one interface, so the env runs them on one path."""
+    if data.inspection_scene is not None:
+        return triage, data.inspection_scene
+    if data.search_scene is not None:
+        return sar, data.search_scene
+    if data.delivery_scene is not None:
+        return dlv, data.delivery_scene
+    if data.orders_scene is not None:
+        return cho, data.orders_scene
+    if data.twotrip_scene is not None:
+        return ttr, data.twotrip_scene
+    return None, None
+
+
+def turn_limit(data: VisualData) -> int:
+    mission, _ = long_mission(data)
+    if mission is not None:
+        return mission.TURN_LIMIT
+    if data.scenario is not None:
+        return advanced.turn_limit(data.family)
+    return MAX_TURNS
+
+
+def frame_entry(obs: dict, action_index: int, camera: list[float]) -> dict:
+    """Where a delivered frame was taken from: the drone pose and the camera angles."""
+    state = obs.get("state") or {}
+    return {
+        "sim_t": obs.get("sim_t", state.get("sim_t")),
+        "x": state.get("x"),
+        "y": state.get("y"),
+        "z": state.get("z"),
+        "yaw": state.get("yaw", 0.0),
+        "cam_pitch": camera[0],
+        "cam_yaw": camera[1],
+        "action_index": action_index,
+    }
+
+
+def inspection_extra(budget: int, frames_sent: int, note: str | None) -> str:
+    """Frames left, and the drone's own note back word for word."""
+    text = f"Frames left: {max(budget - frames_sent, 0)}."
+    if note:
+        text += f" Your note: {json.dumps(note)}"
+    return text
+
+
 class VisualFlightEnv(vf.Env[VisualEnvConfig]):
     _boot_gate = asyncio.Lock()
     _last_boot = 0.0
@@ -1303,7 +2412,7 @@ class VisualFlightEnv(vf.Env[VisualEnvConfig]):
             "image": self.config.image or IMAGE,
             "cpu": self.config.cpu,
             "memory": self.config.memory,
-            "gpu": self.config.gpu,
+            "gpu": self.config.gpu or ("1" if self.config.runtime == "docker" else PRIME_GPU),
             "disk": self.config.disk,
             "allow": [],
             "block": ["*"],
@@ -1312,7 +2421,7 @@ class VisualFlightEnv(vf.Env[VisualEnvConfig]):
             # A local box cannot ask for more CPUs than the host has; docker refuses the run.
             fields["cpu"] = min(fields["cpu"], docker_cpu_limit())
             return DockerConfig(**fields)
-        return PrimeConfig(vm=True, **fields)
+        return PrimeConfig(**fields, labels=[PRIME_LABEL])
 
     async def _wait_sim(self, box) -> None:
         result = await box.run(["python3", "-c", CHECK_SIM], {})
@@ -1331,7 +2440,7 @@ class VisualFlightEnv(vf.Env[VisualEnvConfig]):
                 await box.run(["bash", "-c", SAVE_SIM_LOGS], {})
                 await box.run(["bash", "-c", STOP_SIM], {})
                 await box.run(["bash", "-c", CLEAR_SIM_LOGS], {})
-            await box.run(["bash", "-c", "nohup /usr/local/bin/start_sim.sh > /tmp/start_sim.out 2>&1 &"], {})
+            await box.run(["bash", "-c", START_SIM], {})
             for poll in range(SIM_BOOT_TRIES):
                 result = await box.run(["python3", "-c", CHECK_SIM], {})
                 if result.exit_code == 0:
@@ -1366,10 +2475,16 @@ class VisualFlightEnv(vf.Env[VisualEnvConfig]):
         text = (getattr(result, "stdout", "") or "") + (getattr(result, "stderr", "") or "")
         return text.strip()[-4000:] or "the box returned nothing"
 
-    async def _control(self, box, counter: list[int], spec: dict) -> dict:
-        """One request to the controller in the box. Raises when the controller is broken."""
+    async def _control(self, box, counter: list, spec: dict) -> dict:
+        """One request to the controller in the box. Raises when the controller is broken.
+
+        counter is the request number and, for a mission flown at a site, the site's
+        origin: positions are sent in the simulator's coordinates and handed back in the
+        mission's."""
         n = counter[0]
         counter[0] += 1
+        origin = counter[1] if len(counter) > 1 else None
+        spec = sites.spec_to_world(spec, origin)
         await box.write(f"{CONTROL_DIR}/req_{n}.tmp", json.dumps(spec).encode())
         result = await box.run(["bash", "-c", wait_for_result(n, ACTION_TIMEOUT_S)], {})
         if result.exit_code == 3:
@@ -1379,9 +2494,9 @@ class VisualFlightEnv(vf.Env[VisualEnvConfig]):
         out = json.loads(result.stdout.strip().splitlines()[-1])
         if "error" in out:
             raise RuntimeError(f"controller failed on {spec['do']}: {out['error']}")
-        return out
+        return sites.reply_to_local(out, origin)
 
-    async def _act(self, box, counter: list[int], spec: dict) -> dict | None:
+    async def _act(self, box, counter: list, spec: dict) -> dict | None:
         """Run one action. None means the controller stopped answering and the episode must end."""
         try:
             return await asyncio.wait_for(
@@ -1422,6 +2537,7 @@ class VisualFlightEnv(vf.Env[VisualEnvConfig]):
         note: str,
         with_frame: bool = True,
         rejected: bool = True,
+        extra: str = "",
     ) -> list:
         """One turn's observation, and whatever has to be said about the last reply.
 
@@ -1433,15 +2549,18 @@ class VisualFlightEnv(vf.Env[VisualEnvConfig]):
         reached the pad and then repeated one goto until the turns ran out, with this
         sentence in front of it each time.
         """
-        limit = advanced.turn_limit(data.family) if data.scenario is not None else MAX_TURNS
+        limit = turn_limit(data)
         text = state_text(obs["state"], rest_z, turn, limit)
+        if extra:
+            text += " " + extra
         if turn == 0:
             text = self._tool_contract() + mission_text(data) + "\n" + text
         if note:
             left = limit - turn - 1
             budget = f" {left} turn{'s' if left != 1 else ''} left." if left >= 0 else ""
             lead = "Your last reply was not used: " if rejected else "Your last action ran: "
-            text = f"{lead}{note}{budget}\n" + text
+            end = "" if note.rstrip().endswith((".", "!", "?")) else "."
+            text = f"{lead}{note.rstrip()}{end}{budget}\n" + text
             if self._tool_contract():
                 text = "End this turn with one JSON action. Tools do not move the drone.\n" + text
         parts: list = [{"type": "text", "text": text}]
@@ -1453,11 +2572,22 @@ class VisualFlightEnv(vf.Env[VisualEnvConfig]):
         data: VisualData = task.data
         spawn = scene_objects(data)
         scenario = data.scenario
-        schedule = advanced.event_schedule(scenario) if scenario is not None else None
-        limit = advanced.turn_limit(data.family) if scenario is not None else MAX_TURNS
-        check_image_cap(
-            data.family, limit, self.config.frames, self.config.frame_budget, self.config.max_images_per_prompt
-        )
+        mission, scene = long_mission(data)
+        # Physics pauses between actions for the advanced families and for inspection.
+        paused = scenario is not None or scene is not None
+        if scenario is not None:
+            schedule = advanced.event_schedule(scenario)
+        else:
+            schedule = mission.event_schedule(scene) if mission is not None else None
+        limit = turn_limit(data)
+        budget = mission.FRAME_BUDGET if mission is not None else self.config.frame_budget
+        check_image_cap(data.family, limit, self.config.frames, budget, self.config.max_images_per_prompt)
+        frames_log: list[dict] = []
+        camera = [CAMERA_PITCH_DEG, 0.0]
+        last_note: str | None = None
+        orders_text = ""
+        orders_info: dict | None = None
+        battery_used = 0.0
         action_history: list[dict] = []
         event_log: dict = {}
         event_failed = False
@@ -1481,17 +2611,25 @@ class VisualFlightEnv(vf.Env[VisualEnvConfig]):
         camera_failed = False
         recording: list[dict] = []
         final: dict | None = None
-        async with self._episode_runtime(scenario is not None) as box:
+        async with self._episode_runtime(paused) as box:
             await self._wait_sim(box)
-            controller = advanced_controller(CONTROLLER_SOURCE) if scenario is not None else CONTROLLER_SOURCE
-            recorder = advanced_recorder(RECORDER_SOURCE) if scenario is not None else RECORDER_SOURCE
+            # A sandbox starts with its network open for setup, and the policy it was
+            # made with is only enforced from this call on. No flight needs the network.
+            await box.set_network(vf.NetworkPolicyConfig(allow=[]))
+            controller = advanced_controller(CONTROLLER_SOURCE) if paused else CONTROLLER_SOURCE
+            recorder = advanced_recorder(RECORDER_SOURCE) if paused else RECORDER_SOURCE
             await box.write("/tmp/visual_controller.py", controller.encode())
             await box.write("/tmp/record_flight.py", recorder.encode())
             result = await box.run(["python3", "-c", RESET_SIM], {})
             if result.exit_code != 0:
                 raise RuntimeError(f"could not reset the drone: {result.stderr[-200:]}")
             await asyncio.sleep(2.0)
-            if data.start is not None:
+            # A mission flown at a site starts with the drone placed at the site's origin,
+            # plus the mission's own start when it has one. From here on every position
+            # goes through _control, which adds the origin on the way in and takes it
+            # off on the way out.
+            launch = sites.launch_point(data.site_origin, data.start) if data.site_origin is not None else data.start
+            if launch is not None:
                 # The placed drone sometimes takes longer than the settle window to
                 # come to rest; a second attempt from the settled state succeeds.
                 for attempt in range(PLACE_START_TRIES):
@@ -1507,7 +2645,7 @@ class VisualFlightEnv(vf.Env[VisualEnvConfig]):
                                 "python3",
                                 "-c",
                                 PLACE_START_SOURCE,
-                                json.dumps({"start": data.start, "heading": data.heading}),
+                                json.dumps({"start": launch, "heading": data.heading}),
                             ],
                             {},
                         ),
@@ -1518,7 +2656,8 @@ class VisualFlightEnv(vf.Env[VisualEnvConfig]):
                     if attempt == PLACE_START_TRIES - 1:
                         raise RuntimeError(f"could not place the launch pose: {placed.stderr[-300:]}")
                     await asyncio.sleep(2.0)
-            counter = [0]
+            # The second entry is the site origin _control translates by, or None.
+            counter = [0, data.site_origin]
             started = await box.run(["bash", "-c", START_CONTROLLER], {})
             if started.exit_code != 0:
                 raise RuntimeError("flight controller did not start")
@@ -1529,17 +2668,25 @@ class VisualFlightEnv(vf.Env[VisualEnvConfig]):
             if rest_z is None:
                 rest_z = obs["state"]["z"]
             for obj in spawn:
-                obj["z"] = rest_z - obj["sz"] / 2
+                # lift is how far above the ground the object's bottom sits, for a block
+                # placed on top of a post. Everything else stands on the ground.
+                obj["z"] = rest_z - obj.get("lift", 0.0) - obj["sz"] / 2
             obs = await self._control(box, counter, {"do": "setup", "pitch": CAMERA_PITCH_DEG, "spawn": spawn})
             started = await box.run(["bash", "-c", START_RECORDER], {})
             if started.exit_code != 0:
                 raise RuntimeError("flight recorder did not start")
             if schedule is not None:
                 await box.write("/tmp/flight_events.py", EVENT_SOURCE.encode())
-                await box.write(
-                    EVENT_CONFIG_PATH,
-                    json.dumps({"schedule": schedule.model_dump(mode="json"), "rest_z": rest_z}).encode(),
-                )
+                event_config = {
+                    "schedule": schedule.model_dump(mode="json") if hasattr(schedule, "model_dump") else schedule,
+                    "rest_z": rest_z,
+                }
+                if data.site_origin is not None:
+                    # The worker reads the drone and places objects in the simulator's
+                    # coordinates. Its schedule and its log stay in the mission's, the
+                    # same as the recording, so the checks afterwards compare like with like.
+                    event_config["origin"] = list(data.site_origin)
+                await box.write(EVENT_CONFIG_PATH, json.dumps(event_config).encode())
                 started = await asyncio.wait_for(box.run(["bash", "-c", START_EVENTS], {}), timeout=30.0)
                 if started.exit_code != 0:
                     raise RuntimeError("simulator event worker did not start")
@@ -1553,11 +2700,26 @@ class VisualFlightEnv(vf.Env[VisualEnvConfig]):
                 else:
                     last_frame_state = dict(obs.get("state") or {})
                     frames_sent += 1
-                    segment = await interaction.turn(self._message(data, obs, rest_z, 0, ""))
+                    extra = ""
+                    # Only a frame the model was actually shown can count as a look. With
+                    # frames withheld the log stays empty, so the withheld baseline cannot
+                    # pass on frames it never saw. Kept for every family: the shorter ones
+                    # are graded on their look too.
+                    if self.config.frames:
+                        frames_log.append(frame_entry(obs, -1, camera))
+                    if scene is not None:
+                        extra = inspection_extra(budget, frames_sent, None)
+                        if hasattr(mission, "battery_text"):
+                            extra += " " + mission.battery_text(scene, 0.0)
+                    segment = await interaction.turn(self._message(data, obs, rest_z, 0, "", extra=extra))
                 while segment is not None and not segment.terminated and turns < limit:
-                    action, err = parse_action(segment.last_reply)
+                    action, err = parse_action(segment.last_reply, report=mission if mission is not None else False)
                     if action is not None and leg_too_long(action, obs["state"]):
                         action, err = None, f"goto legs are at most {MAX_LEG_M:.0f} m"
+                    if action is not None and data.site is not None:
+                        refusal = sites.goto_refusal(data.family, action, data.setting)
+                        if refusal is not None:
+                            action, err = None, refusal
                     if action is None:
                         rejected += 1
                         note = err
@@ -1566,22 +2728,48 @@ class VisualFlightEnv(vf.Env[VisualEnvConfig]):
                         note = ""
                         note_rejected = False
                         before_state = dict(obs["state"])
-                        if scenario is not None:
-                            action_history.append(
-                                {
-                                    "action": dict(action),
-                                    "state": dict(obs["state"]),
-                                    "sim_t": obs.get("sim_t", obs["state"].get("sim_t")),
-                                }
-                            )
+                        # Every flight keeps its accepted actions, so a saved flight can be
+                        # graded again and a frame's action_index means something.
+                        action_history.append(
+                            {
+                                "action": dict(action),
+                                "state": dict(obs["state"]),
+                                "sim_t": obs.get("sim_t", obs["state"].get("sim_t")),
+                            }
+                        )
                         if data.family == "obstacle_bypass" and corridor_choice is None:
-                            corridor_choice = classify_route_choice(obs["state"], action)
+                            corridor_choice = classify_route_choice(obs["state"], action, bypass_look_x(data))
                         if action["do"] in ("land", "abort"):
                             decision = action["do"]
                             decision_state = dict(obs["state"])
                         if action["do"] == "abort":
                             action = {**action, "hold_z": rest_z - HOLD_HEIGHT_M, "hold_s": HOLD_S}
-                        result = await self._act(box, counter, action)
+                        if "note" in action:
+                            last_note = action.pop("note")
+                        if action["do"] == "report":
+                            # Findings, not a flight command: the drone stays where it is.
+                            result = {**obs, "seconds": 0.0, "timed_out": False}
+                        elif action["do"] in getattr(mission, "TOUCHDOWN_ACTIONS", ()):
+                            # A delivery drop or a battery swap: land, then sit on the ground
+                            # a moment with the motors running so the touchdown is long
+                            # enough to read. The flight goes on; next is usually a takeoff.
+                            result = await self._act(box, counter, {"do": "land"})
+                            if result is not None:
+                                sat = await self._act(
+                                    box, counter, {"do": "hover", "seconds": mission.TOUCHDOWN_HOVER_S}
+                                )
+                                result = (
+                                    None
+                                    if sat is None
+                                    else {
+                                        **sat,
+                                        "seconds": float(result.get("seconds", 0.0)) + float(sat.get("seconds", 0.0)),
+                                    }
+                                )
+                        else:
+                            result = await self._act(box, counter, action)
+                        if action["do"] == "look":
+                            camera = [action["pitch"], action["yaw"]]
                         if result is None:
                             ending = "stall"
                             stalled = True
@@ -1617,6 +2805,35 @@ class VisualFlightEnv(vf.Env[VisualEnvConfig]):
                                     last_no_op_action = None
                             if action["do"] in ("land", "abort"):
                                 ending = action["do"]
+                            if state_impossible(obs.get("state")):
+                                # The simulator's physics broke, seen after repeated hits.
+                                # Nothing the pilot does from here is a flight.
+                                ending = "physics_fault"
+                    if hasattr(mission, "battery_step") and action is not None and ending is None:
+                        # Battery is distance between the states before and after each action.
+                        # The grader works it out again from the action log with the same rule.
+                        ran_dry = mission.overran(scene, battery_used, before_state, obs["state"])
+                        battery_used, _ = mission.battery_step(
+                            scene, battery_used, action, before_state, obs["state"], rest_z
+                        )
+                        if ran_dry:
+                            ending = "battery_empty"
+                    if (
+                        hasattr(mission, "order_due")
+                        and not orders_text
+                        and action is not None
+                        and ending is None
+                        and mission.order_due(scene, obs["state"], rest_z, before_state)
+                    ):
+                        # New orders arrive as text after the action that brought the drone
+                        # to the trigger, and stay in every later message. The grader works
+                        # the same moment out again from the action log.
+                        orders_text = mission.order_text(scene)
+                        orders_info = {
+                            "after_action": len(action_history) - 1,
+                            "sim_t": obs.get("sim_t"),
+                            "text": orders_text,
+                        }
                     if refund_turn:
                         refund_turn = False
                         # A refunded turn does not spend the budget, and it must not spend
@@ -1629,13 +2846,33 @@ class VisualFlightEnv(vf.Env[VisualEnvConfig]):
                         turns += 1
                     if ending is not None:
                         break
-                    send_frame = (not refunded_frame) and self._spend_frame(obs, last_frame_state, frames_sent, action)
+                    if scene is not None:
+                        # The drone chooses when to see: a frame only after a look.
+                        send_frame = (
+                            (not refunded_frame)
+                            and action is not None
+                            and action["do"] == "look"
+                            and frames_sent < budget
+                        )
+                    else:
+                        send_frame = (not refunded_frame) and self._spend_frame(
+                            obs, last_frame_state, frames_sent, action
+                        )
                     refunded_frame = False
+                    extra = ""
                     if send_frame:
                         frames_sent += 1
                         last_frame_state = dict(obs.get("state") or {})
+                        if self.config.frames and obs.get("frame"):
+                            frames_log.append(frame_entry(obs, len(action_history) - 1, camera))
+                    if scene is not None:
+                        extra = inspection_extra(budget, frames_sent, last_note)
+                        if orders_text:
+                            extra += " " + orders_text
+                        if hasattr(mission, "battery_text"):
+                            extra += " " + mission.battery_text(scene, battery_used)
                     segment = await interaction.turn(
-                        self._message(data, obs, rest_z, turns, note, send_frame, note_rejected)
+                        self._message(data, obs, rest_z, turns, note, send_frame, note_rejected, extra=extra)
                     )
                 if ending is None and turns >= limit:
                     # Out of turns without ever landing or aborting. Three of the seven
@@ -1673,6 +2910,8 @@ class VisualFlightEnv(vf.Env[VisualEnvConfig]):
                     else:
                         obs = result
                         flight_seconds += float(obs.get("seconds", 0.0))
+                        if state_impossible(obs.get("state")):
+                            ending = "physics_fault"
                 await asyncio.sleep(1.0)
                 if schedule is not None:
                     try:
@@ -1686,21 +2925,52 @@ class VisualFlightEnv(vf.Env[VisualEnvConfig]):
                     await asyncio.wait_for(box.run(["bash", "-c", STOP_RECORDER], {}), timeout=30.0)
                     await asyncio.wait_for(box.run(["bash", "-c", STOP_CONTROLLER], {}), timeout=30.0)
                     recording = parse_recording(await box.read(RECORDING_PATH, max_bytes=MAX_RECORDING_BYTES))
+                    recording = sites.recording_to_local(recording, data.site_origin)
                 except Exception:  # noqa: BLE001
                     recording = []
                 if stalled or camera_failed:
                     recording = []
+                fault = physics_fault(recording)
+                if fault is None and ending == "physics_fault":
+                    # Seen in the state but between two recorder samples.
+                    last = recording[-1] if recording else {}
+                    fault = {
+                        "index": len(recording),
+                        "t": last.get("t", 0.0),
+                        "speed_before": last.get("speed", 0.0),
+                        "hit_before": bool(last.get("collided")),
+                    }
+                if fault is not None:
+                    # Everything from the broken sample on is the simulator, so none of it
+                    # is graded or counted as distance or height flown.
+                    recording = recording[: fault["index"]]
+                    ending = "physics_fault"
                 final = obs["state"] | {
                     "speed": math.dist([0, 0, 0], [obs["state"]["vx"], obs["state"]["vy"], obs["state"]["vz"]])
                 }
-                scores = judge(data, ending, recording, final, event_log, action_history)
-                if event_failed:
+                facts = None
+                if scene is not None:
+                    ground = resting_z(recording) if recording else None
+                    scores = mission.judge(
+                        scene, ending, recording, final, frames_log, action_history, ground, ran_out, event_log
+                    )
+                    if ground is not None:
+                        facts = mission.review(scene, recording, frames_log, action_history, ground, event_log)
+                else:
+                    scores = judge(data, ending, recording, final, event_log, action_history, frames=frames_log)
+                if event_failed or fault is not None:
                     scores["mission"] = 0.0
                 trace = interaction.trace
                 if self.config.shaped_reward:
                     # The mission score stays on the record with no weight; the shaped score is the reward.
                     trace.record_reward("mission", scores["mission"], 0.0)
-                    trace.record_reward("shaped", shaped_score(scores), 1.0)
+                    trace.record_reward(
+                        "shaped",
+                        0.0
+                        if fault is not None
+                        else shaped_score(scores, mission.SHAPED_PROGRESS if mission is not None else "at_pad"),
+                        1.0,
+                    )
                 else:
                     trace.record_reward("mission", scores["mission"], 1.0)
                 trace.record_metrics({k: v for k, v in scores.items() if k != "mission"})
@@ -1708,8 +2978,10 @@ class VisualFlightEnv(vf.Env[VisualEnvConfig]):
                     {
                         # A correct choice can still fail to complete the flight.
                         # Keep this independent of recorder/controller validity.
-                        "decision_correct": decision_score(
-                            data, decision, decision_state, corridor_choice, action_history
+                        "decision_correct": (
+                            (mission.decisions(scene, facts)["decision_correct"] if facts else 0.0)
+                            if scene is not None
+                            else decision_score(data, decision, decision_state, corridor_choice, action_history)
                         ),
                         "turns": float(turns),
                         "rejected_replies": float(rejected),
@@ -1727,13 +2999,20 @@ class VisualFlightEnv(vf.Env[VisualEnvConfig]):
                         "blocked": float(data.blocked),
                         "path_length_m": path_length(recording) if recording else -1.0,
                         "max_altitude_m": max_altitude(recording, rest_z) if recording else -1.0,
+                        # Kept out of the judge's scores, which the shaped reward averages.
+                        "physics_ok": float(fault is None),
                     }
                 )
                 trace.info["ending"] = ending or "none"
+                trace.info["physics_fault"] = fault
                 trace.info["decision"] = decision or "none"
                 trace.info["decision_state"] = decision_state
+                # Every flight keeps where the camera was for each frame and what the
+                # pilot did, so its looks can be graded again later. Flights of the short
+                # families once did not, and cannot be.
+                trace.info["frames"] = frames_log
+                trace.info["action_history"] = action_history
                 if scenario is not None:
-                    trace.info["action_history"] = action_history
                     trace.info["event_log"] = event_log
                     trace.record_metrics(
                         {
@@ -1741,6 +3020,21 @@ class VisualFlightEnv(vf.Env[VisualEnvConfig]):
                             "scenario_obstacle_hit": float(advanced.scenario_obstacle_hit(recording)),
                         }
                     )
+                if scene is not None:
+                    trace.info["last_note"] = last_note
+                    trace.info["truth_report"] = mission.truth_report(scene)
+                    trace.info["failure"] = "physics" if fault is not None else mission.failure_tag(scores)
+                    trace.info["mission_facts"] = facts
+                    if hasattr(mission, "order_due"):
+                        trace.info["orders"] = orders_info
+                    if schedule is not None:
+                        trace.info["event_log"] = event_log
+                    # What the inspection test checks for a clear view, said on every record.
+                    trace.info["line_of_sight"] = "mission posts and blocks; park clear by 2026-11-16 survey grid"
+                    if facts is not None:
+                        trace.record_metrics(
+                            {k: v for k, v in mission.decisions(scene, facts).items() if k != "decision_correct"}
+                        )
                 if data.family == "obstacle_bypass":
                     trace.info["route_choice"] = corridor_choice or "none"
                     trace.record_metrics({"route_barrier_hit": float(barrier_hit(recording))})

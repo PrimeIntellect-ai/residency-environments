@@ -33,6 +33,49 @@ landing stopped a descent 2.09 m up while the program reported "Landing complete
 GROUND_CONFIRM_S = 1.5
 GROUND_AGREE_M = 0.25
 GROUND_TRIES = 8
+TOUCHDOWN_S = 2.0
+"""How long drop and recharge sit on the ground with the motors running, as the visual
+missions do, so the touchdown is long enough to read."""
+COAST_S = 0.45
+COAST_M = 0.3
+"""A fast move returns with the drone still at speed, and the drone then coasts about this
+many seconds of travel plus this many metres. The fast leg of a move stops that far short."""
+FINE_SPEED = 1.0
+FINE_LOOKAHEAD_M = 0.5
+FINE_MOVE_S = 15.0
+"""The slow last leg of a move. The simulator's default lookahead treats a move of a metre
+or so as already done, so the last leg sets a small one, and it carries a time limit so a
+target the drone cannot quite reach does not hang the program."""
+STILL_SPEED = 0.3
+STILL_WAIT_S = 5.0
+"""The drone counts as stopped below this speed, and a wait for that gives up after this long."""
+MARK = "aerialsimMark"
+CAMERAS = ("0",)
+"""The cameras the drone has. Kept equal to the proxy's list."""
+NO_PROXY = "aerialsim_no_proxy"
+"""Set on a client once the far end has said it does not know the mark call."""
+
+
+def _mark(client, do: str, **args):
+    """Tell the filtered proxy what the drone is about to do, and return its answer.
+
+    The proxy logs it with where the drone is, read on its own connection, and the long
+    missions are graded from that log. Every public method that acts sends exactly one.
+    A client with no RPC connection of its own, as in tests, has nothing to send it through.
+    """
+    call = getattr(getattr(client, "client", None), "call", None)
+    if not callable(call) or getattr(client, NO_PROXY, False) is True:
+        return None
+    try:
+        return call(MARK, do, args)
+    except Exception as exc:  # noqa: BLE001
+        # Turn by turn flights talk to the simulator itself, which has no such call and
+        # says so. Nothing grades those flights from marks, so the mark is dropped and not
+        # sent again. Any other failure is real and is raised.
+        if MARK in str(exc) and "could not find function" in str(exc):
+            setattr(client, NO_PROXY, True)
+            return None
+        raise
 
 
 def connect(host: str = "127.0.0.1", port: int = 41451) -> "Drone":
@@ -119,11 +162,20 @@ class Drone:
         }
 
     def camera(self, camera_id: str = "0") -> Optional[bytes]:
-        """One PNG frame, or None if capture fails."""
+        """One PNG frame at the camera's current angle, or None if capture fails or the
+        mission's frame budget is spent. It counts as a look."""
+        _mark(self._client, "look")
+        return self._capture(camera_id)
+
+    def _capture(self, camera_id: str) -> Optional[bytes]:
         import cosysairsim as airsim
 
         req = airsim.ImageRequest(camera_id, airsim.ImageType.Scene, False, True)
-        responses = self._client.simGetImages([req])
+        try:
+            responses = self._client.simGetImages([req])
+        except Exception:
+            # The proxy refuses a capture past the frame budget.
+            return None
         if not responses:
             return None
         data = getattr(responses[0], "image_data_uint8", None)
@@ -137,26 +189,23 @@ class Drone:
         a mission that wanted 10.
         """
         ground = self.ground_level()
+        _mark(self._client, "takeoff", height=height)
         self._client.takeoffAsync().join()
         self._client.moveToZAsync(ground - abs(height), 2.0).join()
         self._record("takeoff", height=height)
 
     def goto(self, x: float, y: float, z: float, speed: float = DEFAULT_SPEED):
-        """Fly to a position."""
-        self._client.moveToPositionAsync(x, y, z, speed).join()
+        """Fly to a position and stop there. The call returns once the drone is still."""
+        _mark(self._client, "goto", x=x, y=y, z=z, speed=speed)
+        self._fly_to(x, y, z, speed)
         self._record("goto", x=x, y=y, z=z, speed=speed)
 
     def position(self, x: float, y: float, z: float, yaw: float):
-        """Fly to a position and face the given yaw in degrees."""
+        """Fly to a position, face the given yaw in degrees, and stop there."""
         import cosysairsim as airsim
 
-        self._client.moveToPositionAsync(
-            x,
-            y,
-            z,
-            DEFAULT_SPEED,
-            yaw_mode=airsim.YawMode(False, yaw),
-        ).join()
+        _mark(self._client, "position")
+        self._fly_to(x, y, z, DEFAULT_SPEED, yaw_mode=airsim.YawMode(False, yaw))
         self._record("position", x=x, y=y, z=z, yaw=yaw)
 
     def velocity(
@@ -177,6 +226,7 @@ class Drone:
             yaw_mode = airsim.YawMode(True, yaw_rate)
         else:
             yaw_mode = airsim.YawMode(True, 0.0)
+        _mark(self._client, "velocity")
         self._client.moveByVelocityAsync(
             vx,
             vy,
@@ -196,6 +246,7 @@ class Drone:
         seconds: float = 1.0,
     ):
         """Hold a body attitude in degrees. Throttle 0 to 1, default near hover."""
+        _mark(self._client, "attitude")
         self._client.moveByRollPitchYawThrottleAsync(
             math.radians(roll),
             math.radians(pitch),
@@ -214,6 +265,7 @@ class Drone:
         seconds: float = 1.0,
     ):
         """Turn each axis at its own rate in degrees per second."""
+        _mark(self._client, "rates")
         self._client.moveByAngleRatesThrottleAsync(
             math.radians(roll_rate),
             math.radians(pitch_rate),
@@ -227,11 +279,15 @@ class Drone:
 
     def hover(self):
         """Stop and hold the current position."""
+        _mark(self._client, "hover")
         self._client.hoverAsync().join()
         self._record("hover")
 
     def land(self):
-        """Descend to the ground and stop there.
+        """Stop, then descend to the ground and stay there.
+
+        The drone is brought to a stop first. A descent begun while it still carried
+        speed from a move touched down 3 to 4 m further on, off the pad.
 
         The descent is on height targets and never aims below the ground. A plain
         downward velocity with only "the drone stopped moving" to end it had no floor at
@@ -241,6 +297,126 @@ class Drone:
         The motors stay on. Releasing them stops the simulator holding the drone up and
         it falls through the ground, which reads as a crash on a flight that landed.
         """
+        _mark(self._client, "land")
+        self._stop()
+        self._descend()
+        self._record("land")
+
+    def drop(self):
+        """Delivery: land here to drop the parcel, sit a moment, and stay ready to fly on."""
+        _mark(self._client, "drop")
+        self._stop()
+        self._descend()
+        time.sleep(TOUCHDOWN_S)
+        self._record("drop")
+
+    def recharge(self):
+        """Two-trip: land here and swap the battery. It counts only on the base pad."""
+        _mark(self._client, "recharge")
+        self._stop()
+        self._descend()
+        time.sleep(TOUCHDOWN_S)
+        self._record("recharge")
+
+    def report(self, **findings):
+        """File the mission's report, for example report(defects={"B": "urgent"}),
+        report(target={"x": 12.0, "y": -3.5}) or report(skipped=["A"]). The drone stays
+        where it is. A report that does not match the mission's form is not counted."""
+        _mark(self._client, "report", **findings)
+        self._record("report", **findings)
+
+    def messages(self) -> list:
+        """Any messages that have arrived for the drone, such as new orders. They are
+        kept, so every later call returns them again."""
+        got = _mark(self._client, "messages")
+        return list(got or [])
+
+    def look(self, pitch: float, yaw: float = 0.0, camera_id: str = "0") -> Optional[bytes]:
+        """Point the camera, in degrees, and take one frame. Negative pitch looks down.
+        Frames count against the mission's frame budget. This returns None past the
+        budget, when the capture fails, or when the camera is off for the flight."""
+        _mark(self._client, "look", pitch=pitch, yaw=yaw)
+        self._point(pitch, yaw, camera_id)
+        return self._capture(camera_id)
+
+    def pixels(self, pitch: Optional[float] = None, yaw: float = 0.0, camera_id: str = "0") -> Optional[dict]:
+        """One frame as pixels a program can read, where look and camera return a PNG.
+
+        Given a pitch it points the camera first, as look does. It returns a dict with
+        `width`, `height` and `rgb`: three bytes a pixel, red then green then blue, row by
+        row from the top left. So the pixel in column c of row r starts at
+        rgb[3 * (r * width + c)]. It counts as a look and takes one frame of the budget.
+        None past the budget, when the capture fails, or when the camera is off."""
+        import cosysairsim as airsim
+
+        if pitch is None:
+            _mark(self._client, "look")
+        else:
+            _mark(self._client, "look", pitch=pitch, yaw=yaw)
+            self._point(pitch, yaw, camera_id)
+        # A PNG first, which the flight report shows, then the pixels for the program.
+        requests = [
+            airsim.ImageRequest(camera_id, airsim.ImageType.Scene, False, True),
+            airsim.ImageRequest(camera_id, airsim.ImageType.Scene, False, False),
+        ]
+        try:
+            responses = self._client.simGetImages(requests)
+        except Exception:
+            # The proxy refuses a capture past the frame budget, or with the camera off.
+            return None
+        if not responses or len(responses) < 2:
+            return None
+        r = responses[1]
+        data = getattr(r, "image_data_uint8", None)
+        if not data or r.width * r.height * 3 != len(data):
+            return None
+        return {"width": r.width, "height": r.height, "rgb": bytes(data)}
+
+    def _fly_to(self, x: float, y: float, z: float, speed: float, **how):
+        """A fast leg that ends short of the target, a slow leg onto it, then a stop.
+
+        One fast move alone returns with the drone at about the asked speed. It then
+        swings wide at a corner, and a landing begun at once comes down metres away.
+        """
+        speed = abs(speed)
+        near = self._short_of(x, y, z, COAST_S * speed + COAST_M)
+        if near is not None and speed > FINE_SPEED:
+            self._client.moveToPositionAsync(near[0], near[1], near[2], speed, **how).join()
+        self._client.moveToPositionAsync(
+            x,
+            y,
+            z,
+            min(speed, FINE_SPEED),
+            timeout_sec=FINE_MOVE_S,
+            lookahead=FINE_LOOKAHEAD_M,
+            adaptive_lookahead=0,
+            **how,
+        ).join()
+        self._stop()
+
+    def _short_of(self, x: float, y: float, z: float, back: float) -> Optional[tuple]:
+        """The point `back` metres before the target on the way there, or None when the
+        whole move is about that short."""
+        p = self._client.getMultirotorState().kinematics_estimated.position
+        dx, dy, dz = x - p.x_val, y - p.y_val, z - p.z_val
+        dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+        if dist <= back + 0.5:
+            return None
+        f = (dist - back) / dist
+        return (p.x_val + f * dx, p.y_val + f * dy, p.z_val + f * dz)
+
+    def _stop(self):
+        """Wait for the drone to stop moving, then hold it where it is. The wait comes
+        first: a hold asked for while the drone is still moving lets it coast on."""
+        end = time.time() + STILL_WAIT_S
+        while time.time() < end:
+            v = self._client.getMultirotorState().kinematics_estimated.linear_velocity
+            if math.sqrt(v.x_val**2 + v.y_val**2 + v.z_val**2) < STILL_SPEED:
+                break
+            time.sleep(0.1)
+        self._client.hoverAsync().join()
+
+    def _descend(self):
         ground = self.ground_level()
         prev_z = self._z()
         stalls = 0
@@ -265,18 +441,25 @@ class Drone:
             else:
                 stalls = 0
             prev_z = z
-        self._record("land")
 
     def path(self, waypoints: list[tuple], speed: float = DEFAULT_SPEED):
-        """Fly through a list of x, y, z waypoints in one command."""
+        """Fly through a list of x, y, z waypoints in one command, and stop at the last.
+        The drone does not stop at the waypoints in between."""
         import cosysairsim as airsim
 
         points = [airsim.Vector3r(x, y, z) for x, y, z in waypoints]
+        _mark(self._client, "path", waypoints=[list(w) for w in waypoints], speed=speed)
         self._client.moveOnPathAsync(points, speed).join()
+        self._stop()
         self._record("path", waypoints=list(waypoints), speed=speed)
 
     def camera_control(self, pitch: float, yaw: float = 0.0, camera_id: str = "0"):
         """Point the camera in degrees. Negative pitch looks down."""
+        _mark(self._client, "camera", pitch=pitch, yaw=yaw)
+        self._point(pitch, yaw, camera_id)
+        self._record("camera_control", pitch=pitch, yaw=yaw)
+
+    def _point(self, pitch: float, yaw: float, camera_id: str):
         import cosysairsim as airsim
         from cosysairsim.utils import euler_to_quaternion
 
@@ -284,8 +467,9 @@ class Drone:
             airsim.Vector3r(0.0, 0.0, 0.0),
             euler_to_quaternion(0.0, math.radians(pitch), math.radians(yaw)),
         )
-        self._client.simSetCameraPose(camera_id, pose)
-        self._record("camera_control", pitch=pitch, yaw=yaw)
+        # The simulator crashes when asked to point a camera it does not have.
+        if camera_id in CAMERAS:
+            self._client.simSetCameraPose(camera_id, pose)
 
     def result(self) -> dict:
         """Command trace plus final state."""

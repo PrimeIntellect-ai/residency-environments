@@ -5,7 +5,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     NVIDIA_DRIVER_CAPABILITIES=all
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates curl gnupg2 wget sudo kmod \
+    ca-certificates curl gnupg2 wget sudo kmod nftables iptables \
     libvulkan1 vulkan-tools mesa-vulkan-drivers \
     libglib2.0-0 libgl1 libegl1 \
     python3 python3-pip \
