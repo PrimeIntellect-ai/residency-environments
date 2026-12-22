@@ -50,6 +50,36 @@ AerialSim includes seven scenario families that evaluate different aspects of vi
 | `go_around`         | Respond to a timed route closure during flight.                           | Adaptive control and replanning          |
 | `compound`          | Complete missions involving multiple conditions and possible outcomes.    | Multi-step reasoning and decision-making |
 
+## The 36-mission suite
+
+The seven families above are part of a suite of 36 missions. The suite adds two course families, `approach_check` and `patrol_route`, and five long missions: `multi_stop_delivery`, `two_trip`, `changed_orders`, `inspection_triage` and `search_recovery`.
+
+| Role        | Missions | What it is                                                              |
+| ----------- | -------- | ----------------------------------------------------------------------- |
+| Seeing      | 25       | Something is hidden from the mission text and only the camera shows it. |
+| Control     | 8        | One fixed answer is always right. It tests flying that answer.          |
+| Flight goal | 3        | Nothing is hidden. A program flies to a target it is given.             |
+
+The full list is `catalog.json` in the `suite` folder. It gives each mission's family, setting, role and guess rate. The guess rate is the share of a mission's scenes that one fixed answer passes, and a result means something only beside it.
+
+Two tools read the list:
+
+- `suite.py list` prints the missions, and `suite.py commands --mode commands` prints the command that flies each one.
+- `suite_report.py` turns saved flights into a table with one row per mission.
+
+Three models flew 448 test scenes turn by turn, one flight a scene. A flight passes or fails as a whole.
+
+| Missions            | Flights | Qwen3.5-9B | Claude Haiku 4.5 | Claude Opus 5.5 |
+| ------------------- | ------- | ---------- | ---------------- | --------------- |
+| Land or hold        | 168     | 107        | 138              | 166             |
+| Pass a wall         | 48      | 1          | 46               | 48              |
+| Find the pad        | 24      | 0          | 5                | 24              |
+| Six course missions | 148     | 32         | 97               | 148             |
+| Five long missions  | 60      | 4          | 25               | 58              |
+| All                 | 448     | 144        | 311              | 444             |
+
+Landing every time passes 96 of the 168 land or hold flights. A scripted pilot that knows each answer passed 264 of 264 sample flights across every scene type and outcome.
+
 ## Flight evaluation
 
 AerialSim records the drone's trajectory throughout each mission. The recorder samples flight state at 10 Hz, including position, velocity, altitude, collision state, and landing status.
@@ -71,6 +101,10 @@ The visual evaluation framework also reports correct decisions separately from c
 In AerialSim-Coding the agent's own box has no simulator. The environment flies practice programs in a separate simulator box and returns what it recorded.
 
 Inside that box the program runs as its own user and reaches the simulator through a proxy that passes only the calls the drone API makes. Calls that would move the drone by hand, reset the world, or change it are refused, and each call is forwarded on its own so a forbidden call cannot ride behind an allowed one. That user is also blocked from the simulator port, and grading refuses to score when the block is not in place; docker practice runs turn that check off with `strict_port` false.
+
+The program gets only a reviewed list of Python builtins. Scene textures, the simulator's logs and the flight's own records are closed to that user. The simulator box's network is closed once the simulator is up, and the agent's box reaches only the model.
+
+These were checked from the program user's side on Prime H100 sandboxes on 2026-12-19. They were not checked on a docker runtime.
 
 ### Reproducibility and validation
 
@@ -115,8 +149,10 @@ Positions use North-East-Down (NED) coordinates. Flight commands execute synchro
 Run a basic flight evaluation:
 
 ```bash
-uv run eval aerialsim-flight -n 3 -r 1 --max-concurrent 1 --no-push
+uv run vf-run aerialsim-flight -n 3 -r 1 --max-concurrent 1
 ```
+
+The default card is `H100_80GB`, which is what a Prime sandbox is asked for. Prime GPU sandboxes are asked for as spot ones; set `AERIALSIM_PRIME_SPOT=0` for on-demand. On a docker runtime pass a count instead, `--env.taskset.gpu 1`, since docker refuses a card name the machine does not carry. In `aerialsim-coding` the agent's own shell box runs where the simulator does, a Prime sandbox on a Prime run and a local container on a docker run, unless `coder.runtime` is set.
 
 The environment starts the simulator, initializes the drone, and executes the selected missions.
 
@@ -139,7 +175,7 @@ For held-out evaluation scenarios:
 AerialSim uses a container image containing the Cosys-AirSim City Park build, Python dependencies, and drone control interface.
 
 ```text
-prime/nahidalam/aerialsim-city-park:v3
+prime/nahidalam/aerialsim-city-park:v4
 ```
 
 At startup, the container installs the NVIDIA userspace components matching the host driver and launches the simulator in headless mode.
@@ -151,6 +187,8 @@ Build scripts are located in `scripts/aerialsim_flight/`.
 The City Park scene is distributed through the public Hugging Face dataset `nahidalam/aerialsim-scenes`. Building the image does not require a Hugging Face access token.
 
 The build uses a pinned dataset revision and verifies the downloaded archive using SHA-256.
+
+The archive is a packaged Unreal Engine 5.5 build with the Cosys-AirSim plugin. Its park scene is [City Park Environment Collection LITE](https://www.fab.com/listings/e08aa2af-ade4-4b57-9a5d-06ffd6fe0916) from Fab, used under the [Fab Standard License](https://www.fab.com/eula). The listing allows usage with AI. The build holds no editable project files, and the scene's assets may not be taken out of it and shared on their own. The engine runtime is under the [Unreal Engine EULA](https://www.unrealengine.com/eula) and Cosys-AirSim under the MIT license in its repository. The dataset card states the same terms.
 
 | Field            | Value                                                              |
 | ---------------- | ------------------------------------------------------------------ |
@@ -167,10 +205,10 @@ The following metadata identifies the published image used for the environment.
 
 | Field      | Value                                                                       |
 | ---------- | --------------------------------------------------------------------------- |
-| Image ID   | `g620vp0zyjx738esnz3gkblz`                                                  |
-| Image path | `cmowyasi8001x12c336jqujs6/mnnu0efzhl9gjzm3hihybk8c/linux-amd64/rootfs-cas` |
-| Image size | 3,455,645,857 bytes                                                         |
-| Published  | 2026-08-30 03:44:55 UTC                                                     |
+| Image ID   | `ov1vu1inu0nnnjmupzwgvz5f`                                                  |
+| Image path | `cmowyasi8001x12c336jqujs6/tyubizbabbzxkqkfxks5vhb3/linux-amd64/rootfs-cas` |
+| Image size | 3,456,186,777 bytes                                                         |
+| Published  | 2026-12-19 18:48:30 UTC                                                     |
 
 These values are also recorded in `aerialsim_flight/taskset.py`.
 
@@ -180,9 +218,11 @@ The registry metadata identifies the published image entry. The image tag is mut
 
 The default task configuration uses:
 
-- 1 NVIDIA RTX PRO 6000 GPU
+- 1 NVIDIA H100 80 GB GPU on Prime, as a spot sandbox
 - 8 CPUs
 - 16 GB system memory
+
+The checks for this release used 16 CPUs for the simulator box on Prime. The A100 is too slow to fly.
 
 The taskset image can be overridden using `--env.taskset.image <ref>`.
 

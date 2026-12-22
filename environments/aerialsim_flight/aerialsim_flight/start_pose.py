@@ -17,8 +17,13 @@ def finite_number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 if not isinstance(start, list) or len(start) != 2 or not all(finite_number(v) for v in start):
     raise ValueError("start must contain two finite NED coordinates")
-if math.hypot(*start) > 2.0 + 1e-9:
-    raise ValueError("start must be within two metres of the launch origin")
+# Away from the launch point a start is accepted only inside a place that has been
+# visited and found clear: x low, x high, y low, y high. The same boxes as
+# sites.start_boxes(); a test keeps the two in step.
+SITE_BOXES = [[-174.0, -162.0, 18.0, 23.0], [-175.5, -161.0, 19.5, 21.5], [3.0, 22.0, -26.0, 26.0], [3.0, 10.0, -26.0, 26.0], [1.5, 23.0, -24.5, 24.5], [6.5, 8.5, -8.5, 8.5], [15.3, 23.5, -9.1, 9.1], [3.0, 20.0, -20.0, 20.0], [-46.0, -27.0, -26.0, 26.0], [-46.0, -39.0, -26.0, 26.0], [-47.5, -26.0, -24.5, 24.5], [-42.5, -40.5, -8.5, 8.5], [-33.7, -25.5, -9.1, 9.1], [-46.0, -29.0, -20.0, 20.0], [-38.0, 32.0, 1.0, 22.0], [-40.0, 28.0, 1.0, 28.0], [-38.0, 32.0, 1.0, 20.0], [-38.0, 28.0, 1.0, 18.0], [-30.0, 38.0, 1.0, 19.0], [-38.0, 32.0, -26.0, -1.0], [-40.0, 28.0, -28.0, -1.0], [-38.0, 32.0, -23.0, -1.0], [-38.0, 28.0, -18.0, -1.0], [-30.0, 38.0, -19.0, -1.0]]
+at_site = any(b[0] - 1e-9 <= start[0] <= b[1] + 1e-9 and b[2] - 1e-9 <= start[1] <= b[3] + 1e-9 for b in SITE_BOXES)
+if math.hypot(*start) > 2.0 + 1e-9 and not at_site:
+    raise ValueError("start must be within two metres of the launch origin or inside a registered site")
 if not finite_number(heading) or not -180.0 <= heading <= 180.0:
     raise ValueError("heading must be finite and between -180 and 180 degrees")
 
