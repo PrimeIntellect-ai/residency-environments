@@ -6,7 +6,7 @@ tags = ["aerialsim", "drone", "flight", "sandbox", "gpu", "eval", "verifiers"]
 requires-python = ">=3.12,<3.14"
 dependencies = [
     "pillow>=10",
-    "verifiers==0.5.1",
+    "verifiers>=0.5.0",
     "prime-sandboxes>=0.3.0",
     "msgpack>=1.0",
 ]
