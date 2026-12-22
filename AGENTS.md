@@ -139,3 +139,15 @@ Rewards are floats in [0, 1], inclusive. Each reward function returns a value in
 Prefer a binary reward: 1 when the task is genuinely complete, verified by the most authoritative mechanism available (kernel, simulator, upstream evaluator), else 0. Partial or shaped rewards are the exception and need a stated reason in the environment's PR; every threshold they introduce is a judgment call and must be documented. Partial signal that is only observability belongs in metrics, not rewards.
 
 > Reasoning: partial rewards invite reward hacking.
+
+### Eval-only environments
+
+Environments in this repository are assumed to be eligible for training by default. If an environment is fully eval-only (opting out of training), clearly mark it as eval-only in `environments/<env-name>/README.md`. If an environment has both training and eval parts, provide a split (mentioning this in the README helps).
+
+> Reasoning: training runs pull environments from this repo directly; a clear README notice keeps held-out eval benchmarks from accidentally entering training mixes.
+
+### Licensing
+
+Every environment must include an open license (`LICENSE` file in `environments/<env-name>/` and `license` field in `pyproject.toml`), and all data it uses must be licensed openly.
+
+> Reasoning: unlicensed code and datasets cannot safely be used for training or redistributed.
