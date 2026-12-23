@@ -232,12 +232,15 @@ def matchesName (n : Name) : Name := withSuffix n "_lean_agentic_matches"
 def usesSorry (ci : ConstantInfo) : Bool :=
   (constExprs ci).any (·.getUsedConstants.contains ``sorryAx)
 
+def isInternalProof (m : Std.HashMap Name ConstantInfo) (n : Name) : Bool :=
+  n.isInternal && m[n]? matches some (.thmInfo _)
+
 /-- Statement declarations reachable from `roots` in the submission must be unchanged. -/
 def unchangedDeps (refMap subMap : Std.HashMap Name ConstantInfo) (skip : NameSet)
     (deps : NameSet) : Option String := Id.run do
   for d in deps do
-    -- Matchers are compared through the declarations that use them.
-    if skip.contains d || isMatcher refMap d then continue
+    -- Matchers and auxiliary proofs are compared through the declarations that use them.
+    if skip.contains d || isMatcher refMap d || isInternalProof refMap d then continue
     let some rd := refMap[d]? | continue
     match subMap[d]? with
     | some sd => unless sameDecl refMap subMap rd sd do return some s!"declaration {d} differs from the statement's"
