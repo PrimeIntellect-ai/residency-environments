@@ -5,7 +5,14 @@ import json
 import re
 from pathlib import Path
 
-GENERATED = re.compile(r"^(eq_\d+|eq_def|injEq|inj|sizeOf_spec|congr_simp|eq_unfold|induct|mutual_induct|fun_cases)$")
+GENERATED = re.compile(
+    r"^(eq_\d+|eq_def|eq_unfold|injEq|inj|hinj|sizeOf_spec|congr_simp|congr_eq_\d+|"
+    r"hcongr_\d+|induct|induct_unfolding|strong_induct|mutual_induct|"
+    r"mutual_induct_unfolding|strong_mutual_induct|fun_cases|fun_cases_unfolding|"
+    r"fixpoint_induct|mutual_fixpoint_induct|partial_correctness|"
+    r"mutual_partial_correctness|coinduct|strong_coinduct|else_eq|"
+    r"enumToBitVec|enumToBitVec_le|eq_iff_enumToBitVec_eq|eq_cond_enumToBitVec)$"
+)
 RECURSORS = ("brecOn", "binductionOn", "below", "ibelow", "rec", "recOn", "casesOn")
 SORRY = json.dumps(["sorryAx"])
 KEPT_KINDS = {"theorem", "def", "opaque", "axiom", "inductive"}
@@ -66,7 +73,7 @@ def declaration_violations(ref_doc: dict, sub_doc: dict) -> list:
     out = []
     for key, c in sub_by.items():
         label = dotted(c["name"]) or ".".join(str(x) for x in c["name"])
-        if c["kind"] == "axiom" and key not in ref_by:
+        if c["kind"] == "axiom" and (key not in ref_by or ref_by[key]["kind"] != "axiom"):
             out.append(f"new axiom {label}")
             continue
         roots = [c.get("type"), c.get("value")]
@@ -120,10 +127,13 @@ def kept_declaration_violations(ref_doc: dict, sub_doc: dict) -> list:
     sub_by = {json.dumps(c["name"]): c for c in sub_doc["constants"]}
     ref_memo, sub_memo, out = {}, {}, []
     for c in ref_doc["constants"]:
+        is_axiom = c["kind"] == "axiom"
         label = kept_label(c["name"])
+        if is_axiom and label is None:
+            label = ".".join(str(x) for x in c["name"])
         if c["kind"] not in KEPT_KINDS or label is None:
             continue
-        if SORRY in used_constants(ref_doc, [c.get("type"), c.get("value")]):
+        if not is_axiom and SORRY in used_constants(ref_doc, [c.get("type"), c.get("value")]):
             continue
         s = sub_by.get(json.dumps(c["name"]))
         if s is None:
@@ -132,7 +142,9 @@ def kept_declaration_violations(ref_doc: dict, sub_doc: dict) -> list:
             out.append(f"{label} is now a {s['kind']}, was a {c['kind']}")
         else:
             try:
-                same = type_key(ref_doc, c["type"], ref_memo) == type_key(sub_doc, s["type"], sub_memo)
+                same = c.get("params") == s.get("params") and (
+                    type_key(ref_doc, c["type"], ref_memo) == type_key(sub_doc, s["type"], sub_memo)
+                )
             except RecursionError:
                 out.append(f"type of {label} is too deep to compare")
                 continue
