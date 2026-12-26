@@ -1,0 +1,15 @@
+# Full evaluation over all 120 SEC Form 8-K extraction tasks (single-turn, no sandbox).
+#
+#   uv run vf-run @ configs/edgar-8k-extraction/eval.toml -m <model>
+
+num_rollouts = 1
+
+[env.taskset]
+id = "edgar-8k-extraction"
+
+[env.agent.harness]
+id = "null"
+
+[[env.agent.retries.rules]]
+type = "ProviderError"
+max_retries = 2
