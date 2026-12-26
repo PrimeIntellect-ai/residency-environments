@@ -1,0 +1,12 @@
+# Evaluation config for raft-log-compaction-forensics (6-layer Raft safety verifier).
+#
+#   uv run vf-run @ configs/raft-log-compaction-forensics/eval.toml -m <model>
+
+num_rollouts = 4
+
+[env.taskset]
+id = "raft-log-compaction-forensics"
+
+[[env.agent.retries.rules]]
+type = "ProviderError"
+max_retries = 2
