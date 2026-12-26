@@ -1,0 +1,117 @@
+{"event": "peer_rtt_sample", "level": "DEBUG", "node_id": "n1", "rtt_ms": 11.76, "service": "raft-elections", "term": 4, "trace_id": "bg-elec-1000", "ts": "2026-12-26T04:10:01.965Z"}
+{"event": "election_timeout_armed", "level": "INFO", "node_id": "n4", "rtt_ms": 2.14, "service": "raft-elections", "term": 1, "trace_id": "bg-elec-1001", "ts": "2026-12-26T04:10:03.722Z"}
+{"event": "leader_lease_ok", "level": "INFO", "node_id": "n5", "rtt_ms": 7.13, "service": "raft-elections", "term": 1, "trace_id": "bg-elec-1002", "ts": "2026-12-26T04:10:05.345Z"}
+{"event": "vote_table_health", "level": "INFO", "node_id": "n4", "rtt_ms": 13.52, "service": "raft-elections", "term": 1, "trace_id": "bg-elec-1003", "ts": "2026-12-26T04:10:06.260Z"}
+{"event": "election_timeout_armed", "level": "INFO", "node_id": "n1", "rtt_ms": 1.99, "service": "raft-elections", "term": 5, "trace_id": "bg-elec-1004", "ts": "2026-12-26T04:10:07.413Z"}
+{"event": "leader_lease_ok", "level": "INFO", "node_id": "n5", "rtt_ms": 8.03, "service": "raft-elections", "term": 2, "trace_id": "bg-elec-1005", "ts": "2026-12-26T04:10:08.986Z"}
+{"event": "leader_lease_ok", "level": "INFO", "node_id": "n5", "rtt_ms": 2.37, "service": "raft-elections", "term": 2, "trace_id": "bg-elec-1006", "ts": "2026-12-26T04:10:10.075Z"}
+{"event": "heartbeat_timer_reset", "level": "DEBUG", "node_id": "n3", "rtt_ms": 0.96, "service": "raft-elections", "term": 2, "trace_id": "bg-elec-1007", "ts": "2026-12-26T04:10:10.605Z"}
+{"event": "election_timeout_armed", "level": "INFO", "node_id": "n5", "rtt_ms": 2.77, "service": "raft-elections", "term": 6, "trace_id": "bg-elec-1008", "ts": "2026-12-26T04:10:10.910Z"}
+{"event": "peer_rtt_sample", "level": "DEBUG", "node_id": "n1", "rtt_ms": 9.43, "service": "raft-elections", "term": 4, "trace_id": "bg-elec-1009", "ts": "2026-12-26T04:10:11.570Z"}
+{"event": "leader_lease_ok", "level": "INFO", "node_id": "n5", "rtt_ms": 10.59, "service": "raft-elections", "term": 2, "trace_id": "bg-elec-1010", "ts": "2026-12-26T04:10:12.982Z"}
+{"event": "leader_lease_ok", "level": "INFO", "node_id": "n4", "rtt_ms": 4.72, "service": "raft-elections", "term": 5, "trace_id": "bg-elec-1011", "ts": "2026-12-26T04:10:13.334Z"}
+{"event": "election_timeout_armed", "level": "INFO", "node_id": "n5", "rtt_ms": 13.8, "service": "raft-elections", "term": 2, "trace_id": "bg-elec-1012", "ts": "2026-12-26T04:10:14.296Z"}
+{"event": "heartbeat_timer_reset", "level": "DEBUG", "node_id": "n1", "rtt_ms": 11.4, "service": "raft-elections", "term": 3, "trace_id": "bg-elec-1013", "ts": "2026-12-26T04:10:15.062Z"}
+{"event": "peer_rtt_sample", "level": "DEBUG", "node_id": "n5", "rtt_ms": 0.95, "service": "raft-elections", "term": 1, "trace_id": "bg-elec-1014", "ts": "2026-12-26T04:10:15.894Z"}
+{"event": "vote_table_health", "level": "INFO", "node_id": "n5", "rtt_ms": 3.4, "service": "raft-elections", "term": 2, "trace_id": "bg-elec-1015", "ts": "2026-12-26T04:10:16.509Z"}
+{"event": "election_timeout_armed", "level": "INFO", "node_id": "n1", "rtt_ms": 7.14, "service": "raft-elections", "term": 3, "trace_id": "bg-elec-1016", "ts": "2026-12-26T04:10:18.276Z"}
+{"event": "vote_table_health", "level": "INFO", "node_id": "n4", "rtt_ms": 2.36, "service": "raft-elections", "term": 2, "trace_id": "bg-elec-1017", "ts": "2026-12-26T04:10:19.488Z"}
+{"event": "peer_rtt_sample", "level": "DEBUG", "node_id": "n1", "rtt_ms": 3.38, "service": "raft-elections", "term": 2, "trace_id": "bg-elec-1018", "ts": "2026-12-26T04:10:19.897Z"}
+{"event": "election_timeout_armed", "level": "INFO", "node_id": "n4", "rtt_ms": 6.67, "service": "raft-elections", "term": 5, "trace_id": "bg-elec-1019", "ts": "2026-12-26T04:10:21.240Z"}
+{"event": "peer_rtt_sample", "level": "DEBUG", "node_id": "n1", "rtt_ms": 7.18, "service": "raft-elections", "term": 3, "trace_id": "bg-elec-1020", "ts": "2026-12-26T04:10:21.817Z"}
+{"event": "peer_rtt_sample", "level": "DEBUG", "node_id": "n1", "rtt_ms": 12.04, "service": "raft-elections", "term": 5, "trace_id": "bg-elec-1021", "ts": "2026-12-26T04:10:22.876Z"}
+{"event": "heartbeat_timer_reset", "level": "DEBUG", "node_id": "n4", "rtt_ms": 5.46, "service": "raft-elections", "term": 3, "trace_id": "bg-elec-1022", "ts": "2026-12-26T04:10:24.588Z"}
+{"event": "heartbeat_timer_reset", "level": "DEBUG", "node_id": "n5", "rtt_ms": 5.76, "service": "raft-elections", "term": 2, "trace_id": "bg-elec-1023", "ts": "2026-12-26T04:10:25.467Z"}
+{"event": "peer_rtt_sample", "level": "DEBUG", "node_id": "n1", "rtt_ms": 10.85, "service": "raft-elections", "term": 5, "trace_id": "bg-elec-1024", "ts": "2026-12-26T04:10:25.870Z"}
+{"event": "peer_rtt_sample", "level": "DEBUG", "node_id": "n3", "rtt_ms": 3.13, "service": "raft-elections", "term": 3, "trace_id": "bg-elec-1025", "ts": "2026-12-26T04:10:26.893Z"}
+{"event": "leader_lease_ok", "level": "INFO", "node_id": "n1", "rtt_ms": 1.66, "service": "raft-elections", "term": 5, "trace_id": "bg-elec-1026", "ts": "2026-12-26T04:10:27.937Z"}
+{"event": "peer_rtt_sample", "level": "DEBUG", "node_id": "n3", "rtt_ms": 9.32, "service": "raft-elections", "term": 6, "trace_id": "bg-elec-1027", "ts": "2026-12-26T04:10:29.178Z"}
+{"event": "election_timeout_armed", "level": "INFO", "node_id": "n4", "rtt_ms": 2.47, "service": "raft-elections", "term": 1, "trace_id": "bg-elec-1028", "ts": "2026-12-26T04:10:30.797Z"}
+{"event": "vote_table_health", "level": "INFO", "node_id": "n1", "rtt_ms": 12.63, "service": "raft-elections", "term": 2, "trace_id": "bg-elec-1029", "ts": "2026-12-26T04:10:31.097Z"}
+{"event": "heartbeat_timer_reset", "level": "DEBUG", "node_id": "n3", "rtt_ms": 1.17, "service": "raft-elections", "term": 1, "trace_id": "bg-elec-1030", "ts": "2026-12-26T04:10:31.720Z"}
+{"event": "leader_lease_ok", "level": "INFO", "node_id": "n3", "rtt_ms": 4.98, "service": "raft-elections", "term": 2, "trace_id": "bg-elec-1031", "ts": "2026-12-26T04:10:32.221Z"}
+{"event": "leader_lease_ok", "level": "INFO", "node_id": "n2", "rtt_ms": 8.31, "service": "raft-elections", "term": 5, "trace_id": "bg-elec-1032", "ts": "2026-12-26T04:10:33.661Z"}
+{"event": "vote_table_health", "level": "INFO", "node_id": "n4", "rtt_ms": 6.7, "service": "raft-elections", "term": 1, "trace_id": "bg-elec-1033", "ts": "2026-12-26T04:10:35.216Z"}
+{"event": "leader_lease_ok", "level": "INFO", "node_id": "n3", "rtt_ms": 12.01, "service": "raft-elections", "term": 6, "trace_id": "bg-elec-1034", "ts": "2026-12-26T04:10:35.809Z"}
+{"event": "heartbeat_timer_reset", "level": "DEBUG", "node_id": "n2", "rtt_ms": 8.92, "service": "raft-elections", "term": 4, "trace_id": "bg-elec-1035", "ts": "2026-12-26T04:10:36.847Z"}
+{"event": "vote_table_health", "level": "INFO", "node_id": "n1", "rtt_ms": 11.15, "service": "raft-elections", "term": 3, "trace_id": "bg-elec-1036", "ts": "2026-12-26T04:10:38.618Z"}
+{"event": "heartbeat_timer_reset", "level": "DEBUG", "node_id": "n2", "rtt_ms": 8.48, "service": "raft-elections", "term": 1, "trace_id": "bg-elec-1037", "ts": "2026-12-26T04:10:39.177Z"}
+{"event": "heartbeat_timer_reset", "level": "DEBUG", "node_id": "n5", "rtt_ms": 3.14, "service": "raft-elections", "term": 1, "trace_id": "bg-elec-1038", "ts": "2026-12-26T04:10:40.244Z"}
+{"event": "election_timeout_armed", "level": "INFO", "node_id": "n1", "rtt_ms": 7.49, "service": "raft-elections", "term": 1, "trace_id": "bg-elec-1039", "ts": "2026-12-26T04:10:40.991Z"}
+{"event": "leader_lease_ok", "level": "INFO", "node_id": "n4", "rtt_ms": 5.43, "service": "raft-elections", "term": 6, "trace_id": "bg-elec-1040", "ts": "2026-12-26T04:10:41.716Z"}
+{"event": "peer_rtt_sample", "level": "DEBUG", "node_id": "n1", "rtt_ms": 5.42, "service": "raft-elections", "term": 5, "trace_id": "bg-elec-1041", "ts": "2026-12-26T04:10:42.369Z"}
+{"event": "heartbeat_timer_reset", "level": "DEBUG", "node_id": "n5", "rtt_ms": 1.86, "service": "raft-elections", "term": 2, "trace_id": "bg-elec-1042", "ts": "2026-12-26T04:10:42.796Z"}
+{"event": "vote_table_health", "level": "INFO", "node_id": "n1", "rtt_ms": 2.9, "service": "raft-elections", "term": 2, "trace_id": "bg-elec-1043", "ts": "2026-12-26T04:10:44.350Z"}
+{"event": "election_timeout_armed", "level": "INFO", "node_id": "n3", "rtt_ms": 10.33, "service": "raft-elections", "term": 3, "trace_id": "bg-elec-1044", "ts": "2026-12-26T04:10:45.304Z"}
+{"event": "peer_rtt_sample", "level": "DEBUG", "node_id": "n3", "rtt_ms": 7.28, "service": "raft-elections", "term": 4, "trace_id": "bg-elec-1045", "ts": "2026-12-26T04:10:46.480Z"}
+{"event": "election_timeout_armed", "level": "INFO", "node_id": "n4", "rtt_ms": 7.64, "service": "raft-elections", "term": 1, "trace_id": "bg-elec-1046", "ts": "2026-12-26T04:10:48.184Z"}
+{"event": "vote_table_health", "level": "INFO", "node_id": "n5", "rtt_ms": 8.65, "service": "raft-elections", "term": 2, "trace_id": "bg-elec-1047", "ts": "2026-12-26T04:10:48.640Z"}
+{"event": "peer_rtt_sample", "level": "DEBUG", "node_id": "n4", "rtt_ms": 8.84, "service": "raft-elections", "term": 6, "trace_id": "bg-elec-1048", "ts": "2026-12-26T04:10:49.849Z"}
+{"event": "election_timeout_armed", "level": "INFO", "node_id": "n1", "rtt_ms": 8.86, "service": "raft-elections", "term": 2, "trace_id": "bg-elec-1049", "ts": "2026-12-26T04:10:50.718Z"}
+{"event": "leader_lease_ok", "level": "INFO", "node_id": "n4", "rtt_ms": 12.7, "service": "raft-elections", "term": 2, "trace_id": "bg-elec-1050", "ts": "2026-12-26T04:10:52.383Z"}
+{"event": "peer_rtt_sample", "level": "DEBUG", "node_id": "n5", "rtt_ms": 3.29, "service": "raft-elections", "term": 2, "trace_id": "bg-elec-1051", "ts": "2026-12-26T04:10:53.472Z"}
+{"event": "vote_table_health", "level": "INFO", "node_id": "n5", "rtt_ms": 13.13, "service": "raft-elections", "term": 3, "trace_id": "bg-elec-1052", "ts": "2026-12-26T04:10:54.188Z"}
+{"event": "peer_rtt_sample", "level": "DEBUG", "node_id": "n4", "rtt_ms": 14.34, "service": "raft-elections", "term": 5, "trace_id": "bg-elec-1053", "ts": "2026-12-26T04:10:54.881Z"}
+{"event": "heartbeat_timer_reset", "level": "DEBUG", "node_id": "n2", "rtt_ms": 5.42, "service": "raft-elections", "term": 4, "trace_id": "bg-elec-1054", "ts": "2026-12-26T04:10:56.128Z"}
+{"event": "vote_table_health", "level": "INFO", "node_id": "n3", "rtt_ms": 6.91, "service": "raft-elections", "term": 1, "trace_id": "bg-elec-1055", "ts": "2026-12-26T04:10:57.589Z"}
+{"event": "leader_lease_ok", "level": "INFO", "node_id": "n1", "rtt_ms": 11.4, "service": "raft-elections", "term": 5, "trace_id": "bg-elec-1056", "ts": "2026-12-26T04:10:58.051Z"}
+{"event": "heartbeat_timer_reset", "level": "DEBUG", "node_id": "n3", "rtt_ms": 12.02, "service": "raft-elections", "term": 6, "trace_id": "bg-elec-1057", "ts": "2026-12-26T04:10:58.491Z"}
+{"event": "vote_table_health", "level": "INFO", "node_id": "n3", "rtt_ms": 6.73, "service": "raft-elections", "term": 2, "trace_id": "bg-elec-1058", "ts": "2026-12-26T04:10:59.230Z"}
+{"event": "heartbeat_timer_reset", "level": "DEBUG", "node_id": "n1", "rtt_ms": 3.73, "service": "raft-elections", "term": 5, "trace_id": "bg-elec-1059", "ts": "2026-12-26T04:11:00.016Z"}
+{"event": "heartbeat_timer_reset", "level": "DEBUG", "node_id": "n3", "rtt_ms": 12.51, "service": "raft-elections", "term": 6, "trace_id": "bg-elec-1060", "ts": "2026-12-26T04:11:00.872Z"}
+{"event": "peer_rtt_sample", "level": "DEBUG", "node_id": "n4", "rtt_ms": 3.29, "service": "raft-elections", "term": 5, "trace_id": "bg-elec-1061", "ts": "2026-12-26T04:11:02.044Z"}
+{"event": "peer_rtt_sample", "level": "DEBUG", "node_id": "n1", "rtt_ms": 1.51, "service": "raft-elections", "term": 4, "trace_id": "bg-elec-1062", "ts": "2026-12-26T04:11:02.829Z"}
+{"event": "vote_table_health", "level": "INFO", "node_id": "n4", "rtt_ms": 10.47, "service": "raft-elections", "term": 6, "trace_id": "bg-elec-1063", "ts": "2026-12-26T04:11:03.977Z"}
+{"event": "leader_lease_ok", "level": "INFO", "node_id": "n5", "rtt_ms": 10.24, "service": "raft-elections", "term": 1, "trace_id": "bg-elec-1064", "ts": "2026-12-26T04:11:05.052Z"}
+{"event": "peer_rtt_sample", "level": "DEBUG", "node_id": "n1", "rtt_ms": 12.71, "service": "raft-elections", "term": 2, "trace_id": "bg-elec-1065", "ts": "2026-12-26T04:11:06.852Z"}
+{"event": "leader_lease_ok", "level": "INFO", "node_id": "n3", "rtt_ms": 2.44, "service": "raft-elections", "term": 2, "trace_id": "bg-elec-1066", "ts": "2026-12-26T04:11:08.491Z"}
+{"event": "peer_rtt_sample", "level": "DEBUG", "node_id": "n5", "rtt_ms": 3.32, "service": "raft-elections", "term": 1, "trace_id": "bg-elec-1067", "ts": "2026-12-26T04:11:09.640Z"}
+{"event": "peer_rtt_sample", "level": "DEBUG", "node_id": "n3", "rtt_ms": 10.66, "service": "raft-elections", "term": 4, "trace_id": "bg-elec-1068", "ts": "2026-12-26T04:11:10.733Z"}
+{"event": "leader_lease_ok", "level": "INFO", "node_id": "n2", "rtt_ms": 4.03, "service": "raft-elections", "term": 1, "trace_id": "bg-elec-1069", "ts": "2026-12-26T04:11:11.594Z"}
+{"event": "election_started", "last_log_index": 18, "last_log_term": 2, "level": "INFO", "node_id": "n1", "service": "raft-elections", "term": 4, "trace_id": "trace-f8-401", "ts": "2026-12-26T04:11:12.110Z"}
+{"event": "leader_elected", "last_log_index": 18, "last_log_term": 2, "level": "INFO", "node_id": "n1", "quorum": ["n1", "n2", "n3"], "service": "raft-elections", "term": 4, "trace_id": "trace-f8-401", "ts": "2026-12-26T04:11:12.142Z"}
+{"event": "leader_lease_ok", "level": "INFO", "node_id": "n3", "rtt_ms": 11.44, "service": "raft-elections", "term": 4, "trace_id": "bg-elec-1070", "ts": "2026-12-26T04:11:12.646Z"}
+{"event": "heartbeat_timer_reset", "level": "DEBUG", "node_id": "n4", "rtt_ms": 5.54, "service": "raft-elections", "term": 3, "trace_id": "bg-elec-1071", "ts": "2026-12-26T04:11:13.886Z"}
+{"event": "node_crashed", "level": "WARN", "node_id": "n1", "reason": "oom_kill", "service": "raft-elections", "term": 4, "trace_id": "trace-f8-401", "ts": "2026-12-26T04:11:14.005Z"}
+{"event": "leader_lease_ok", "level": "INFO", "node_id": "n2", "rtt_ms": 5.29, "service": "raft-elections", "term": 4, "trace_id": "bg-elec-1072", "ts": "2026-12-26T04:11:14.456Z"}
+{"event": "leader_elected", "last_log_index": 18, "last_log_term": 3, "level": "INFO", "node_id": "n5", "quorum": ["n2", "n3", "n4", "n5"], "service": "raft-elections", "term": 5, "trace_id": "trace-f8-401", "ts": "2026-12-26T04:11:14.480Z"}
+{"event": "vote_table_health", "level": "INFO", "node_id": "n2", "rtt_ms": 12.51, "service": "raft-elections", "term": 1, "trace_id": "bg-elec-1073", "ts": "2026-12-26T04:11:15.345Z"}
+{"event": "vote_table_health", "level": "INFO", "node_id": "n3", "rtt_ms": 6.89, "service": "raft-elections", "term": 2, "trace_id": "bg-elec-1074", "ts": "2026-12-26T04:11:16.940Z"}
+{"event": "vote_table_health", "level": "INFO", "node_id": "n1", "rtt_ms": 4.89, "service": "raft-elections", "term": 4, "trace_id": "bg-elec-1075", "ts": "2026-12-26T04:11:18.572Z"}
+{"event": "peer_rtt_sample", "level": "DEBUG", "node_id": "n1", "rtt_ms": 9.74, "service": "raft-elections", "term": 6, "trace_id": "bg-elec-1076", "ts": "2026-12-26T04:11:20.280Z"}
+{"event": "heartbeat_timer_reset", "level": "DEBUG", "node_id": "n5", "rtt_ms": 5.39, "service": "raft-elections", "term": 2, "trace_id": "bg-elec-1077", "ts": "2026-12-26T04:11:21.239Z"}
+{"event": "heartbeat_timer_reset", "level": "DEBUG", "node_id": "n3", "rtt_ms": 11.92, "service": "raft-elections", "term": 4, "trace_id": "bg-elec-1078", "ts": "2026-12-26T04:11:21.638Z"}
+{"event": "heartbeat_timer_reset", "level": "DEBUG", "node_id": "n1", "rtt_ms": 9.71, "service": "raft-elections", "term": 1, "trace_id": "bg-elec-1079", "ts": "2026-12-26T04:11:23.198Z"}
+{"event": "leader_lease_ok", "level": "INFO", "node_id": "n5", "rtt_ms": 8.64, "service": "raft-elections", "term": 5, "trace_id": "bg-elec-1080", "ts": "2026-12-26T04:11:23.746Z"}
+{"event": "leader_lease_ok", "level": "INFO", "node_id": "n1", "rtt_ms": 14.49, "service": "raft-elections", "term": 3, "trace_id": "bg-elec-1081", "ts": "2026-12-26T04:11:24.247Z"}
+{"event": "heartbeat_timer_reset", "level": "DEBUG", "node_id": "n1", "rtt_ms": 6.06, "service": "raft-elections", "term": 4, "trace_id": "bg-elec-1082", "ts": "2026-12-26T04:11:25.140Z"}
+{"event": "vote_table_health", "level": "INFO", "node_id": "n3", "rtt_ms": 10.73, "service": "raft-elections", "term": 2, "trace_id": "bg-elec-1083", "ts": "2026-12-26T04:11:26.895Z"}
+{"event": "vote_table_health", "level": "INFO", "node_id": "n5", "rtt_ms": 8.59, "service": "raft-elections", "term": 1, "trace_id": "bg-elec-1084", "ts": "2026-12-26T04:11:27.503Z"}
+{"event": "leader_lease_ok", "level": "INFO", "node_id": "n2", "rtt_ms": 4.27, "service": "raft-elections", "term": 4, "trace_id": "bg-elec-1085", "ts": "2026-12-26T04:11:28.807Z"}
+{"event": "vote_table_health", "level": "INFO", "node_id": "n3", "rtt_ms": 1.65, "service": "raft-elections", "term": 2, "trace_id": "bg-elec-1086", "ts": "2026-12-26T04:11:29.687Z"}
+{"event": "election_timeout_armed", "level": "INFO", "node_id": "n1", "rtt_ms": 1.96, "service": "raft-elections", "term": 5, "trace_id": "bg-elec-1087", "ts": "2026-12-26T04:11:30.143Z"}
+{"event": "peer_rtt_sample", "level": "DEBUG", "node_id": "n3", "rtt_ms": 7.99, "service": "raft-elections", "term": 6, "trace_id": "bg-elec-1088", "ts": "2026-12-26T04:11:30.533Z"}
+{"event": "vote_table_health", "level": "INFO", "node_id": "n3", "rtt_ms": 1.04, "service": "raft-elections", "term": 6, "trace_id": "bg-elec-1089", "ts": "2026-12-26T04:11:30.849Z"}
+{"event": "vote_table_health", "level": "INFO", "node_id": "n4", "rtt_ms": 13.6, "service": "raft-elections", "term": 6, "trace_id": "bg-elec-1090", "ts": "2026-12-26T04:11:31.274Z"}
+{"event": "leader_lease_ok", "level": "INFO", "node_id": "n3", "rtt_ms": 2.0, "service": "raft-elections", "term": 6, "trace_id": "bg-elec-1091", "ts": "2026-12-26T04:11:32.705Z"}
+{"event": "peer_rtt_sample", "level": "DEBUG", "node_id": "n2", "rtt_ms": 5.42, "service": "raft-elections", "term": 6, "trace_id": "bg-elec-1092", "ts": "2026-12-26T04:11:33.142Z"}
+{"event": "vote_table_health", "level": "INFO", "node_id": "n4", "rtt_ms": 13.16, "service": "raft-elections", "term": 4, "trace_id": "bg-elec-1093", "ts": "2026-12-26T04:11:33.638Z"}
+{"event": "leader_lease_ok", "level": "INFO", "node_id": "n4", "rtt_ms": 9.99, "service": "raft-elections", "term": 3, "trace_id": "bg-elec-1094", "ts": "2026-12-26T04:11:34.526Z"}
+{"event": "vote_table_health", "level": "INFO", "node_id": "n4", "rtt_ms": 11.55, "service": "raft-elections", "term": 5, "trace_id": "bg-elec-1095", "ts": "2026-12-26T04:11:35.398Z"}
+{"event": "heartbeat_timer_reset", "level": "DEBUG", "node_id": "n3", "rtt_ms": 10.36, "service": "raft-elections", "term": 4, "trace_id": "bg-elec-1096", "ts": "2026-12-26T04:11:36.303Z"}
+{"event": "leader_lease_ok", "level": "INFO", "node_id": "n1", "rtt_ms": 7.2, "service": "raft-elections", "term": 5, "trace_id": "bg-elec-1097", "ts": "2026-12-26T04:11:37.315Z"}
+{"event": "leader_lease_ok", "level": "INFO", "node_id": "n2", "rtt_ms": 2.9, "service": "raft-elections", "term": 2, "trace_id": "bg-elec-1098", "ts": "2026-12-26T04:11:38.977Z"}
+{"event": "vote_table_health", "level": "INFO", "node_id": "n2", "rtt_ms": 3.06, "service": "raft-elections", "term": 1, "trace_id": "bg-elec-1099", "ts": "2026-12-26T04:11:40.337Z"}
+{"event": "election_timeout_armed", "level": "INFO", "node_id": "n5", "rtt_ms": 4.23, "service": "raft-elections", "term": 2, "trace_id": "bg-elec-1100", "ts": "2026-12-26T04:11:40.808Z"}
+{"event": "heartbeat_timer_reset", "level": "DEBUG", "node_id": "n4", "rtt_ms": 5.89, "service": "raft-elections", "term": 3, "trace_id": "bg-elec-1101", "ts": "2026-12-26T04:11:41.835Z"}
+{"event": "heartbeat_timer_reset", "level": "DEBUG", "node_id": "n3", "rtt_ms": 14.15, "service": "raft-elections", "term": 4, "trace_id": "bg-elec-1102", "ts": "2026-12-26T04:11:42.976Z"}
+{"event": "vote_table_health", "level": "INFO", "node_id": "n3", "rtt_ms": 4.4, "service": "raft-elections", "term": 4, "trace_id": "bg-elec-1103", "ts": "2026-12-26T04:11:44.402Z"}
+{"event": "leader_lease_ok", "level": "INFO", "node_id": "n2", "rtt_ms": 5.87, "service": "raft-elections", "term": 1, "trace_id": "bg-elec-1104", "ts": "2026-12-26T04:11:46.194Z"}
+{"event": "heartbeat_timer_reset", "level": "DEBUG", "node_id": "n4", "rtt_ms": 4.31, "service": "raft-elections", "term": 5, "trace_id": "bg-elec-1105", "ts": "2026-12-26T04:11:46.840Z"}
+{"candidate_id": "n1", "event": "election_started", "last_log_index": 50, "last_log_term": 6, "level": "INFO", "node_id": "n1", "service": "raft-elections", "term": 7, "trace_id": "trace-elec-312", "ts": "2026-12-26T04:15:40.012Z"}
+{"candidate_id": "n1", "event": "vote_granted", "level": "INFO", "node_id": "n2", "persisted_voted_for": false, "service": "raft-elections", "term": 7, "trace_id": "trace-elec-312", "ts": "2026-12-26T04:15:40.025Z", "voted_for": "n1"}
+{"event": "node_restarted", "level": "WARN", "loaded_term": 7, "loaded_voted_for": null, "node_id": "n2", "reason": "kernel_patch_reboot", "service": "raft-elections", "term": 7, "trace_id": "trace-elec-312", "ts": "2026-12-26T04:15:40.190Z"}
+{"candidate_id": "n3", "event": "election_started", "last_log_index": 50, "last_log_term": 6, "level": "INFO", "node_id": "n3", "service": "raft-elections", "term": 7, "trace_id": "trace-elec-312", "ts": "2026-12-26T04:15:40.215Z"}
+{"candidate_id": "n3", "event": "vote_granted", "level": "ERROR", "node_id": "n2", "prior_term_vote_lost": true, "service": "raft-elections", "term": 7, "trace_id": "trace-elec-312", "ts": "2026-12-26T04:15:40.231Z", "voted_for": "n3"}
+{"event": "leader_elected", "level": "ERROR", "node_id": "n1", "quorum": ["n1", "n2", "n4"], "service": "raft-elections", "term": 7, "trace_id": "trace-elec-312", "ts": "2026-12-26T04:15:40.260Z"}
+{"alert": "DUAL_LEADER_SAME_TERM", "event": "leader_elected", "level": "ERROR", "node_id": "n3", "quorum": ["n3", "n2", "n5"], "service": "raft-elections", "term": 7, "trace_id": "trace-elec-312", "ts": "2026-12-26T04:15:40.268Z"}
