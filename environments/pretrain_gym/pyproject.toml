@@ -13,7 +13,7 @@ dependencies = [
     "tokenizers==0.23.3",
     # Corpus preparation, run by host scoring jobs.
     "numpy>=2.1",
-    "pyarrow==26.0.0",
+    "pyarrow==26.0.1",
     "regex==2026.9.29",
     "zstandard==0.25.0",
 ]
