@@ -122,7 +122,7 @@ class LeanBumpTask(vf.Task[LeanBumpData]):
 class LeanBumpConfig(vf.TasksetConfig):
     dataset: str = "final50.jsonl"
     """Path to a JSONL file of rows, the name of a file shipped in `lean_bump/data`, or a Hugging Face dataset id."""
-    image_template: str = "prime/aryans-15/{image}"
+    image_template: str = "prime/primeintellect/{image}"
     """Task image tag; `{task}` is the row's task id and `{image}` the row's `image` column (`lean-bump:<task>`)."""
 
 

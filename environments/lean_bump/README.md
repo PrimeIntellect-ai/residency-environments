@@ -25,7 +25,7 @@ No language model takes part in grading.
 
 ## Run
 
-The task images are public on Prime (`prime/aryans-15/lean-bump:<task>`). To use your own build, see
+The task images are public on Prime (`prime/primeintellect/lean-bump:<task>`). To use your own build, see
 `scripts/lean_bump` and change `image_template` in `configs/lean_bump/eval.toml`. Then
 
 ```bash
