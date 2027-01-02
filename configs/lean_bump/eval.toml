@@ -6,7 +6,7 @@ output_dir = "outputs/lean-bump"
 
 [env.taskset]
 id = "lean-bump"
-image_template = "prime/aryans-15/{image}"
+image_template = "prime/primeintellect/{image}"
 
 [env.timeout]
 episode = 9000.0
